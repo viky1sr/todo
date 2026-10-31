@@ -257,11 +257,20 @@ async fn route(
             rust_edition: "2024",
         }),
         ("GET", "/api/v1/benchmark") => {
-            let results = run_blocking(|| {
-                todo_crypto::run_standard_suite(todo_crypto::DEFAULT_POLYVAL_SEGMENT_SIZE)
+            let suite = run_blocking(|| {
+                todo_crypto::run_full_benchmark_suite(todo_crypto::DEFAULT_POLYVAL_SEGMENT_SIZE)
             })
             .await??;
-            to_json(&results)
+            to_json(&suite)
+        }
+        ("POST", "/api/v1/benchmark/run") => {
+            let req: todo_crypto::BenchmarkRequest = if body.trim().is_empty() {
+                todo_crypto::BenchmarkRequest::default()
+            } else {
+                parse(body)?
+            };
+            let suite = run_blocking(move || todo_crypto::run_custom_suite(&req)).await??;
+            to_json(&suite)
         }
         ("GET", "/api/v1/crypto-modes") => to_json(&crypto_mode_catalog()),
         ("POST", "/api/v1/pipeline/process") => {
@@ -373,6 +382,7 @@ async fn route(
 pub const API_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/health"),
     ("GET", "/api/v1/benchmark"),
+    ("POST", "/api/v1/benchmark/run"),
     ("GET", "/api/v1/crypto-modes"),
     ("POST", "/api/v1/pipeline/process"),
     ("POST", "/api/v1/pipeline/recover"),
@@ -448,7 +458,8 @@ async fn handle_connection<S: AsyncRead + AsyncWrite + Unpin>(
     let header_end = loop {
         if let Some(pos) = find_header_end(&buffer) {
             if pos + 4 > MAX_HEADER_BYTES {
-                return write_json(&mut stream, 431, &json!({ "error": "headers too large" })).await;
+                return write_json(&mut stream, 431, &json!({ "error": "headers too large" }))
+                    .await;
             }
             break pos;
         }
@@ -458,8 +469,12 @@ async fn handle_connection<S: AsyncRead + AsyncWrite + Unpin>(
         let n = match tokio::time::timeout_at(header_deadline, stream.read(&mut chunk)).await {
             Ok(read) => read?,
             Err(_) => {
-                return write_json(&mut stream, 408, &json!({ "error": "request header timeout" }))
-                    .await;
+                return write_json(
+                    &mut stream,
+                    408,
+                    &json!({ "error": "request header timeout" }),
+                )
+                .await;
             }
         };
         if n == 0 {
@@ -474,8 +489,14 @@ async fn handle_connection<S: AsyncRead + AsyncWrite + Unpin>(
     };
     let mut lines = head.split("\r\n");
     let mut parts = lines.next().unwrap_or("").split_whitespace();
-    let (Some(method), Some(path), Some(version)) = (parts.next(), parts.next(), parts.next()) else {
-        return write_json(&mut stream, 400, &json!({ "error": "malformed request line" })).await;
+    let (Some(method), Some(path), Some(version)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return write_json(
+            &mut stream,
+            400,
+            &json!({ "error": "malformed request line" }),
+        )
+        .await;
     };
     if parts.next().is_some() || !version.starts_with("HTTP/1.") || !path.starts_with('/') {
         return write_json(&mut stream, 400, &json!({ "error": "unsupported request" })).await;
@@ -564,8 +585,12 @@ Content-Length: 0\r\n\r\n";
 
     if method == "POST" && API_ROUTES.contains(&(method.as_str(), path.as_str())) {
         if headers.content_length.is_none() {
-            return write_json(&mut stream, 411, &json!({ "error": "Content-Length required" }))
-                .await;
+            return write_json(
+                &mut stream,
+                411,
+                &json!({ "error": "Content-Length required" }),
+            )
+            .await;
         }
         let is_json = headers
             .content_type
@@ -609,16 +634,25 @@ Content-Length: 0\r\n\r\n";
     let body_deadline = tokio::time::Instant::now() + JSON_BODY_READ_TIMEOUT;
     while body.len() < len {
         let want = (len - body.len()).min(chunk.len());
-        let n = match tokio::time::timeout_at(body_deadline, stream.read(&mut chunk[..want])).await {
+        let n = match tokio::time::timeout_at(body_deadline, stream.read(&mut chunk[..want])).await
+        {
             Ok(read) => read?,
             Err(_) => {
-                return write_json(&mut stream, 408, &json!({ "error": "request body timeout" }))
-                    .await;
+                return write_json(
+                    &mut stream,
+                    408,
+                    &json!({ "error": "request body timeout" }),
+                )
+                .await;
             }
         };
         if n == 0 {
-            return write_json(&mut stream, 400, &json!({ "error": "truncated request body" }))
-                .await;
+            return write_json(
+                &mut stream,
+                400,
+                &json!({ "error": "truncated request body" }),
+            )
+            .await;
         }
         body.extend_from_slice(&chunk[..n]);
     }
@@ -722,11 +756,16 @@ mod tests {
         assert!(!api_route_requires_auth("GET", "/api/v1/health"));
         assert!(!api_route_requires_auth("GET", "/api/v1/crypto-modes"));
         assert!(api_route_requires_auth("GET", "/api/v1/benchmark"));
+        assert!(api_route_requires_auth("POST", "/api/v1/benchmark/run"));
         assert!(api_route_requires_auth("POST", "/api/v1/pipeline/process"));
         assert!(api_route_requires_auth("POST", "/api/v1/ipfs/publish"));
         assert!(!api_route_requires_auth("GET", "/not-an-api-route"));
         assert!(!api_route_requires_compute("GET", "/api/v1/health"));
         assert!(api_route_requires_compute("GET", "/api/v1/benchmark"));
-        assert!(api_route_requires_compute("POST", "/api/v1/pipeline/verify"));
+        assert!(api_route_requires_compute("POST", "/api/v1/benchmark/run"));
+        assert!(api_route_requires_compute(
+            "POST",
+            "/api/v1/pipeline/verify"
+        ));
     }
 }

@@ -1,23 +1,74 @@
 {% extends "base.html" %}{# Research: overview #}
 {% block title %}Research Workspace{% endblock %}
-{% block eyebrow %}Riset · Bukan operasi node produksi{% endblock %}
-{% block heading %}Research Workspace{% endblock %}
+{% block eyebrow %}Riset · Ruang Eksperimen & Analisis Performa Tesis{% endblock %}
+{% block heading %}Thesis Research Workbench (Bab 3){% endblock %}
 {% block content %}
 <section class="card glass hero">
   <div>
-    <span class="chip">Lingkungan eksperimen terpisah</span>
-    <h2>Validasi kriptografi dan pengukuran</h2>
-    <p class="lead">Halaman ini untuk eksperimen pipeline, ekuivalensi POLYVAL, dan benchmark. Tidak digunakan untuk operasi objek produksi atau kontrol node Kubo.</p>
+    <span class="chip">Experimental Testbed & Chapter 3 Performance Analytics</span>
+    <h2>Validasi Kriptografi & Analisis Empiris Performa</h2>
+    <p class="lead">Ruang kerja khusus untuk pengujian komposisi paralel POLYVAL, evaluasi pipeline Zstandard terenkripsi AES-GCM-SIV, verifikasi ekuivalensi matematis, dan ekspor dataset ilmiah untuk Bab 3 Tesis.</p>
   </div>
 </section>
 <section class="grid stats three">
-  <article class="card stat"><span class="stat-label">Rayon workers</span><span class="stat-value">{{ rayon_threads }}</span><span class="stat-hint">{{ logical_cpus }} CPU logis</span></article>
-  <article class="card stat"><span class="stat-label">Batas input eksperimen</span><span class="stat-value sm">{{ max_input }}</span><span class="stat-hint">dibatasi server</span></article>
-  <article class="card stat"><span class="stat-label">Status hasil</span><span class="stat-value sm">Tidak otomatis produksi</span><span class="stat-hint">validasi dan benchmark terpisah</span></article>
+  <article class="card stat"><span class="stat-label">Rayon Workers</span><span class="stat-value">{{ rayon_threads }}</span><span class="stat-hint">{{ logical_cpus }} CPU logis aktif</span></article>
+  <article class="card stat"><span class="stat-label">Batas Input Eksperimen</span><span class="stat-value sm">{{ max_input }}</span><span class="stat-hint">proteksi bounded buffer</span></article>
+  <article class="card stat"><span class="stat-label">Status Lingkungan</span><span class="stat-value sm">Terisolasi</span><span class="stat-hint">bebas dari operasi node IPFS</span></article>
 </section>
-<section class="grid three">
-  <article class="card form-card"><h3>Pipeline</h3><p class="muted small">Uji Zstd, AES-GCM-SIV, segmentasi, dan penolakan tamper.</p><div class="actions"><a class="btn btn-primary btn-sm" href="/pipeline">Buka pipeline</a></div></article>
-  <article class="card form-card"><h3>Ekuivalensi</h3><p class="muted small">Bandingkan komposisi POLYVAL paralel dengan jalur sekuensial.</p><div class="actions"><a class="btn btn-primary btn-sm" href="/equivalence">Buka ekuivalensi</a></div></article>
-  <article class="card form-card"><h3>Benchmark</h3><p class="muted small">Ukur crypto-only secara terpisah dari throughput penyimpanan.</p><div class="actions"><a class="btn btn-primary btn-sm" href="/benchmark">Buka benchmark</a></div></article>
+<section class="grid four">
+  <article class="card form-card">
+    <h3>Pipeline AEAD</h3>
+    <p class="muted small">Uji komposisi Zstd + AES-GCM-SIV, segmentasi paralel, dan penolakan tamper tamper-proof.</p>
+    <div class="actions"><a class="btn btn-primary btn-sm" href="/pipeline">Buka Pipeline</a></div>
+  </article>
+  <article class="card form-card">
+    <h3>Ekuivalensi POLYVAL</h3>
+    <p class="muted small">Buktikan kesetaraan bit-identical antara reduksi paralel pohon GF(2^128) dan RFC 8452.</p>
+    <div class="actions"><a class="btn btn-primary btn-sm" href="/equivalence">Buka Ekuivalensi</a></div>
+  </article>
+  <article class="card form-card">
+    <h3>Benchmark</h3>
+    <p class="muted small">Suite benchmark komparatif terparameterisasi, kurva speedup, dan ekspor JSONL/CSV/LaTeX.</p>
+    <div class="actions"><a class="btn btn-primary btn-sm" href="/benchmark">Buka Benchmark</a></div>
+  </article>
+  <article class="card form-card">
+    <h3>Diagnostics</h3>
+    <p class="muted small">Inspeksi kesehatan memori, alokasi thread, dan status sistem uji.</p>
+    <div class="actions"><a class="btn btn-primary btn-sm" href="/diagnostics">Buka Diagnostics</a></div>
+  </article>
+</section>
+
+<section class="grid two" aria-label="Landasan Teoretis Bab 3">
+  <article class="card">
+    <header class="card-head">
+      <h3>Notasi Matematis &amp; Ekuivalensi Lapangan GF(2¹²⁸)</h3>
+      <span class="badge badge-live">RFC 8452</span>
+    </header>
+    <p class="muted small">
+      Operasi reduksi paralel membagi masukan pesan terkompresi $M$ berukuran $L$ blok menjadi $k$ segmen berukuran $s$. Masing-masing segmen $i$ dihitung secara independen pada worker pool Rayon:
+    </p>
+    <div class="card-inset mono small">
+      P_i = \sum_{j=1}^{s} M_{i,j} \cdot H^{s - j + 1} \pmod{p(x)}
+    </div>
+    <p class="muted small">
+      Hasil parsial digabungkan melalui pemangkatan kunci autentikasi $H^s$, menjamin nilai tag akhir identik secara bit dengan evaluasi serial tanpa release plaintext sebelum validasi tag.
+    </p>
+  </article>
+
+  <article class="card">
+    <header class="card-head">
+      <h3>Batas Teoretis Hukum Amdahl &amp; Efisiensi Paralel</h3>
+      <span class="chip">Amdahl Scaling</span>
+    </header>
+    <p class="muted small">
+      Speedup teoretis dibatasi oleh fraksi serial $f_{seq}$ (fase kompresi Zstandard streaming dan sintesis kunci derivasi KDF):
+    </p>
+    <div class="card-inset mono small">
+      S(p) = \frac{1}{(1 - f_{par}) + \frac{f_{par}}{p}} \le \frac{1}{f_{seq}}
+    </div>
+    <p class="muted small">
+      Pada payload besar ($\ge 1\text{ MiB}$), fraksi paralel POLYVAL mendominasi komputasi sehingga akselerasi multi-core mendekati efisiensi optimal hardware AES-NI / PCLMULQDQ.
+    </p>
+  </article>
 </section>
 {% endblock %}

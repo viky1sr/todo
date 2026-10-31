@@ -110,9 +110,7 @@ async fn journal_reserves_generation_and_commits_idempotently() {
     let mut obj = object(owner, 9);
     obj.object_id = "versioned.bin".into();
     obj.generation = tx1.generation;
-    c.mark_publishing(&tx1.transaction_id, &obj)
-        .await
-        .unwrap();
+    c.mark_publishing(&tx1.transaction_id, &obj).await.unwrap();
     let id = c.commit_upload(&tx1.transaction_id).await.unwrap();
     assert_eq!(c.commit_upload(&tx1.transaction_id).await.unwrap(), id);
 
@@ -134,4 +132,3 @@ async fn journal_reserves_generation_and_commits_idempotently() {
         .await
         .unwrap();
 }
-

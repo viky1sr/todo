@@ -34,6 +34,22 @@ async fn rest_server_http_endpoints_e2e() {
     assert!(res.contains("HTTP/1.1 200 OK"));
     assert!(res.contains(r#""status":"ok""#));
 
+    let res = request("GET", "/api/v1/benchmark", "").await;
+    assert!(res.contains("HTTP/1.1 200 OK"), "{res}");
+    assert!(res.contains(r#""environment""#), "{res}");
+    assert!(res.contains(r#""results""#), "{res}");
+
+    let res = request(
+        "POST",
+        "/api/v1/benchmark/run",
+        r#"{"payload_sizes":[65536,262144],"segment_size":65536,"iterations":2,"include_crypto_modes":true}"#,
+    )
+    .await;
+    assert!(res.contains("HTTP/1.1 200 OK"), "{res}");
+    assert!(res.contains(r#""environment""#), "{res}");
+    let body = json_body(&res);
+    assert_eq!(body["results"].as_array().unwrap().len(), 6);
+
     let res = request(
         "POST",
         "/api/v1/verify-equivalence",

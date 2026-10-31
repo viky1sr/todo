@@ -46,6 +46,21 @@ impl Shell {
     pub fn is_debug(&self) -> bool {
         self.build_profile == "debug"
     }
+
+    pub fn is_research(&self) -> bool {
+        matches!(
+            self.active,
+            "research" | "pipeline" | "equivalence" | "benchmark" | "diagnostics"
+        )
+    }
+
+    pub fn workspace_label(&self) -> &'static str {
+        if self.is_research() {
+            "Riset · Bab 3 Testbed"
+        } else {
+            "Produksi · Private IPFS"
+        }
+    }
 }
 
 #[derive(Template)]
@@ -562,5 +577,31 @@ mod tests {
             .unwrap();
         assert!(!html.contains("<script>alert(1)"));
         assert!(html.contains("&#60;script&#62;") || html.contains("&lt;script&gt;"));
+    }
+
+    #[test]
+    fn test_production_and_research_navigation_isolation() {
+        let prod_html = status(BackendKind::Mock, false, false, None)
+            .render()
+            .unwrap();
+        assert!(prod_html.contains("Produksi · Private IPFS"));
+        assert!(prod_html.contains("context-production"));
+        assert!(prod_html.contains("href=\"/production\""));
+        assert!(prod_html.contains("href=\"/files\""));
+        assert!(prod_html.contains("href=\"/peers\""));
+        assert!(!prod_html.contains("href=\"/diagnostics\""));
+
+        let res_html = benchmark(BackendKind::Mock).render().unwrap();
+        assert!(res_html.contains("Riset · Bab 3 Testbed"));
+        assert!(res_html.contains("context-research"));
+        assert!(res_html.contains("href=\"/benchmark\""));
+        assert!(res_html.contains("href=\"/diagnostics\""));
+        assert!(!res_html.contains("href=\"/files\""));
+
+        let pipe_html = pipeline(BackendKind::Mock).render().unwrap();
+        assert!(pipe_html.contains("Riset · Bab 3 Testbed"));
+        assert!(pipe_html.contains("context-research"));
+        assert!(pipe_html.contains("href=\"/pipeline\""));
+        assert!(!pipe_html.contains("href=\"/explore\""));
     }
 }

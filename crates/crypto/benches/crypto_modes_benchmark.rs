@@ -12,6 +12,8 @@
 //! Outputs are checked to round-trip before timing. Modes other than AES-GCM-SIV are
 //! different formats: compare throughput, never tags. Keep these numbers separate from
 //! end-to-end (compression + encryption) measurements.
+//!
+//!  unique nama bank dan kode -> kepala
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;

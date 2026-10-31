@@ -538,3 +538,41 @@ async fn theme_script_with_version_query_is_served_under_the_strict_csp() {
     assert!(theme.headers.contains("content-type: text/javascript"));
     assert!(theme.body.contains("skycipher-theme"));
 }
+
+#[tokio::test]
+async fn test_benchmark_page_csp_compliance() {
+    let addr = start().await;
+    let page = get(&addr, "/benchmark").await;
+    assert_eq!(page.status, 200);
+    assert!(page.headers.contains("content-security-policy"));
+    assert!(!page.body.contains("<script>"), "no inline script allowed");
+    assert!(!page.body.contains(" style=\""), "no inline style allowed");
+    assert!(page.body.contains("Benchmark Analitik Bab 3"));
+    assert!(page.body.contains("id=\"bench-form\""));
+    assert!(page.body.contains("id=\"bench-export-jsonl\""));
+}
+
+#[tokio::test]
+async fn test_benchmark_api_parameterized_dispatch() {
+    let addr = start().await;
+    let res = post(
+        &addr,
+        "/api/v1/benchmark/run",
+        &json!({
+            "payload_sizes": [65536],
+            "segment_size": 65536,
+            "iterations": 2,
+            "include_crypto_modes": true
+        }),
+        "",
+    )
+    .await;
+    assert_eq!(res.status, 200);
+    let val: Value = serde_json::from_str(&res.body).unwrap();
+    assert!(val.get("environment").is_some());
+    let results = val["results"].as_array().unwrap();
+    assert_eq!(results.len(), 3);
+    for item in results {
+        assert_eq!(item["tag_equivalence_passed"], true);
+    }
+}

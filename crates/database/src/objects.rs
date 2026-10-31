@@ -558,9 +558,7 @@ fn transaction_from_row(row: &PgRow) -> Result<UploadTransaction, CatalogError> 
                     sealed.ok_or_else(|| bad("transaction sealed_size"))?,
                     "sealed_size",
                 )?,
-                encryption_plan: plan
-                    .ok_or_else(|| bad("transaction encryption_plan"))?
-                    .0,
+                encryption_plan: plan.ok_or_else(|| bad("transaction encryption_plan"))?.0,
             })
         }
     };
@@ -1340,10 +1338,11 @@ mod tests {
         c.renew_upload_lease(&tx3.transaction_id, 120)
             .await
             .unwrap();
-        assert!(!c
-            .abort_expired_writing(&tx3.transaction_id, "must_not_reclaim")
-            .await
-            .unwrap());
+        assert!(
+            !c.abort_expired_writing(&tx3.transaction_id, "must_not_reclaim")
+                .await
+                .unwrap()
+        );
         {
             let mut transactions = c.transactions.lock().unwrap_or_else(|e| e.into_inner());
             let tx = transactions
@@ -1355,10 +1354,11 @@ mod tests {
         let pending = c.pending_uploads(10).await.unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].transaction_id, tx3.transaction_id);
-        assert!(c
-            .abort_expired_writing(&tx3.transaction_id, "expired_test_lease")
-            .await
-            .unwrap());
+        assert!(
+            c.abort_expired_writing(&tx3.transaction_id, "expired_test_lease")
+                .await
+                .unwrap()
+        );
 
         let tx4 = c.begin_upload(1, "report.pdf", 120).await.unwrap();
         assert_eq!(tx4.generation, 4);

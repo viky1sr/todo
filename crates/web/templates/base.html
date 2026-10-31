@@ -24,9 +24,10 @@
       </a>
 
       <nav class="nav" aria-label="Menu Utama">
+        {% if !shell.is_research() %}
         <div class="nav-group">
-          <span class="nav-section-label">PRODUCTION · Private IPFS Node</span>
-          <a href="/production" class="nav-link"{% if shell.active == "status" || shell.active == "dashboard" %} aria-current="page"{% endif %}>
+          <span class="nav-section-label">OPERASIONAL · Private IPFS Node</span>
+          <a href="/production" class="nav-link"{% if shell.active == "status" || shell.active == "dashboard" || shell.active == "production" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4C7.03 4 3 8.03 3 13c0 2.22.81 4.25 2.16 5.82l1.42-1.42A7.95 7.95 0 0 1 5 13c0-3.87 3.13-7 7-7s7 3.13 7 7c0 1.62-.55 3.12-1.48 4.31l1.42 1.42A9.94 9.94 0 0 0 21 13c0-4.97-4.03-9-9-9zm0 5c-2.21 0-4 1.79-4 4 0 .7.18 1.35.5 1.92l3.21-3.21a.996.996 0 0 1 1.41 0c.39.39.39 1.02 0 1.41l-3.21 3.21c.57.32 1.22.5 1.92.5 2.21 0 4-1.79 4-4s-1.79-4-4-4z"/></svg>
             <span>Node Overview</span>
           </a>
@@ -51,30 +52,45 @@
             <span>Node Settings</span>
           </a>
         </div>
-
-        <div class="nav-group nav-subgroup">
-          <span class="nav-section-label">RESEARCH · Isolated Testbed</span>
-          <a href="/research" class="nav-link nav-sublink"{% if shell.active == "research" %} aria-current="page"{% endif %}>
+        <div class="nav-switch-card">
+          <div class="switch-card-info">
+            <span class="switch-badge ws-res-badge">Laboratorium Riset</span>
+            <p>Uji pipeline AEAD, ekuivalensi POLYVAL & benchmark Bab 3.</p>
+          </div>
+          <a href="/research" class="btn btn-sm btn-outline switch-btn">Buka Lab Riset &rarr;</a>
+        </div>
+        {% else %}
+        <div class="nav-group">
+          <span class="nav-section-label">LABORATORIUM · Riset Bab 3</span>
+          <a href="/research" class="nav-link"{% if shell.active == "research" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10z"/></svg>
             <span>Research Overview</span>
           </a>
-          <a href="/pipeline" class="nav-link nav-sublink"{% if shell.active == "pipeline" %} aria-current="page"{% endif %}>
+          <a href="/pipeline" class="nav-link"{% if shell.active == "pipeline" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10z"/></svg>
             <span>Pipeline AEAD</span>
           </a>
-          <a href="/equivalence" class="nav-link nav-sublink"{% if shell.active == "equivalence" %} aria-current="page"{% endif %}>
+          <a href="/equivalence" class="nav-link"{% if shell.active == "equivalence" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4zm0 8h16v2H4zM9 3l-2 18h2l2-18zm6 0-2 18h2l2-18z"/></svg>
             <span>Ekuivalensi POLYVAL</span>
           </a>
-          <a href="/benchmark" class="nav-link nav-sublink"{% if shell.active == "benchmark" %} aria-current="page"{% endif %}>
+          <a href="/benchmark" class="nav-link"{% if shell.active == "benchmark" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg>
-            <span>Benchmark Rayon</span>
+            <span>Benchmark Analitik</span>
           </a>
-          <a href="/diagnostics" class="nav-link nav-sublink"{% if shell.active == "diagnostics" %} aria-current="page"{% endif %}>
+          <a href="/diagnostics" class="nav-link"{% if shell.active == "diagnostics" %} aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10z"/></svg>
-            <span>Diagnostics</span>
+            <span>Diagnostics Hardware</span>
           </a>
         </div>
+        <div class="nav-switch-card">
+          <div class="switch-card-info">
+            <span class="switch-badge ws-prod-badge">Ruang Produksi</span>
+            <p>Kelola node IPFS, simpan objek terenkripsi & amati swarm.</p>
+          </div>
+          <a href="/production" class="btn btn-sm btn-outline switch-btn">Buka Node Produksi &rarr;</a>
+        </div>
+        {% endif %}
       </nav>
 
       <div class="sidebar-foot">
@@ -98,6 +114,19 @@
           <h1>{% block heading %}SkyCipher{% endblock %}</h1>
         </div>
         <div class="topbar-actions">
+          <div class="workspace-switch" role="tablist" aria-label="Pilih Ruang Kerja">
+            <a href="/production" class="workspace-tab{% if !shell.is_research() %} active{% endif %}" role="tab" aria-selected="{% if !shell.is_research() %}true{% else %}false{% endif %}">
+              <span class="ws-dot ws-prod" aria-hidden="true"></span>
+              <span>Produksi</span>
+            </a>
+            <a href="/research" class="workspace-tab{% if shell.is_research() %} active{% endif %}" role="tab" aria-selected="{% if shell.is_research() %}true{% else %}false{% endif %}">
+              <span class="ws-dot ws-res" aria-hidden="true"></span>
+              <span>Riset (Bab 3)</span>
+            </a>
+          </div>
+          <span class="context-badge {% if shell.is_research() %}context-research{% else %}context-production{% endif %}">
+            {{ shell.workspace_label() }}
+          </span>
           <span class="pill" id="health-pill" data-state="loading" role="status">
             <span class="dot" aria-hidden="true"></span><span class="pill-text">Memeriksa layanan…</span>
           </span>

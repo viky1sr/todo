@@ -1,46 +1,319 @@
 {% extends "base.html" %}{# Research: benchmark #}
-{% block title %}Benchmark{% endblock %}
-{% block eyebrow %}POLYVAL sekuensial vs paralel (crypto-only){% endblock %}
-{% block heading %}Benchmark{% endblock %}
+{% block title %}Benchmark Analitik Bab 3{% endblock %}
+{% block eyebrow %}Analisis Performa Komparatif POLYVAL & AES-GCM-SIV (Bab 3 Tesis){% endblock %}
+{% block heading %}Benchmark & Performance Analytics{% endblock %}
 {% block content %}
 <section class="card glass bench-intro">
   <div>
-    <h3>Suite standar</h3>
-    <p class="muted">Mengukur POLYVAL sekuensial vs paralel untuk payload 64 KiB – 16 MiB pada {{ rayon_threads }} thread Rayon ({{ logical_cpus }} CPU logis). Ini pengukuran <strong>crypto-only</strong>, terpisah dari throughput end-to-end pipeline, dan bukan hasil jaringan IPFS.</p>
+    <h3>Suite Pengukuran Kriptografi & 5 Domain Riset Terpadu</h3>
+    <p class="muted">Pusat evaluasi empiris performa komposisi paralel POLYVAL vs sekuensial RFC 8452 dan baseline standar pada {{ rayon_threads }} thread Rayon ({{ logical_cpus }} CPU logis). Pengukuran ini murni <strong>crypto-only</strong> serta mencakup verifikasi matematis $GF(2^{128})$, trade-off arsitektur Zstandard, integritas pre-auth AEAD, serta visualisasi metrik Bab 3 Tesis.</p>
     {% if shell.is_debug() %}
-    <p class="callout callout-warn">Server berjalan dalam build <code>debug</code>. Angka di bawah tidak representatif; gunakan <code>cargo run --release -p todo-web</code> dan Criterion untuk data tesis.</p>
+    <p class="callout callout-warn">Server berjalan dalam profil build <code>debug</code>. Untuk data resmi naskah tesis, jalankan server dengan <code>cargo run --release -p todo-web</code> dan rujuk benchmark Criterion.</p>
     {% endif %}
   </div>
-  <button type="button" class="btn btn-primary" id="bench-run"><span class="spinner" aria-hidden="true"></span>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Jalankan benchmark
-  </button>
+</section>
+
+<!-- 5 Domain Research Verification Status Card -->
+<section class="card" id="bench-domains-panel">
+  <header class="card-head">
+    <div>
+      <h3>5 Domain Pengujian Riset Tesis (Chapter 3 Verification Suite)</h3>
+      <p class="muted small">Seluruh domain dapat dieksekusi secara otomatis dalam 1 perintah CLI via <code>python3 scripts/run_research_suite.py</code> atau <code>python3 scripts/plot_benchmark_results.py --run-suite</code>.</p>
+    </div>
+    <span class="badge badge-live">Deterministic Oracle</span>
+  </header>
+  <div class="grid two domain-grid">
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 1</span>
+        <strong>Ekuivalensi Tag (Oracle Proof)</strong>
+      </div>
+      <p class="small muted">Pembuktian kesetaraan polinomial $GF(2^{128})$ tag paralel $\equiv$ sekuensial $\equiv$ upstream RFC 8452 (100% bit-identical).</p>
+      <code class="small">cargo test -p todo-crypto --test equivalence_proof</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 2</span>
+        <strong>Multi-Entropy & Segment Boundary</strong>
+      </div>
+      <p class="small muted">Evaluasi partisi segmen pada payload multi-entropi, data kompresibel, dan penandaan otomatis <code>parallel_not_exercised</code>.</p>
+      <code class="small">cargo test -p todo-zstd --test multi_segment_e2e</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 3</span>
+        <strong>Trade-Off Single vs Independent Frames</strong>
+      </div>
+      <p class="small muted">Pengukuran rasio kompresi optimal (Single-Frame) vs throughput kompresi paralel (Independent-Frames).</p>
+      <code class="small">cargo test -p todo-zstd --test pipeline_test test_single_frame_vs_independent</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 4</span>
+        <strong>Integritas & Anti-Tamper (Pre-Auth)</strong>
+      </div>
+      <p class="small muted">Jaminan keamanan AEAD: penolakan manipulasi AAD/ciphertext sebelum dekompresi dilakukan (no plaintext release).</p>
+      <code class="small">cargo test -p todo-zstd --test pipeline_test test_tamper</code>
+    </div>
+    <div class="domain-card full-span">
+      <div class="domain-header">
+        <span class="chip">Domain 5</span>
+        <strong>Benchmark Metrik & Visualisasi Bab 3</strong>
+      </div>
+      <p class="small muted">Kalkulasi Compression Speed, Compression Ratio, dan Decompression Speed (Level 1, 3, 7, 11) diekspor ke <code>benchmark_results.csv</code> serta dirender ke grafik PNG.</p>
+      <code class="small">cargo test --bench benchmark --locked -- --nocapture &amp;&amp; python3 scripts/plot_benchmark_results.py</code>
+    </div>
+  </div>
+</section>
+
+<!-- Academic Presentation Figures & Thesis Slide Assets (300 DPI) -->
+<section class="card" id="presentation-figures-panel">
+  <header class="card-head">
+    <div>
+      <h3>Galeri Gambar Presentasi Sidang Tesis (Domain 1–5, 300 DPI)</h3>
+      <p class="muted small">Seluruh artefak visual dirender otomatis dalam resolusi tinggi (300 DPI) siap disematkan langsung ke slide presentasi sidang tesis dan naskah Bab 3.</p>
+    </div>
+    <span class="badge badge-live">Academic Figures (300 DPI)</span>
+  </header>
+  <div class="grid three domain-grid">
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 1</span>
+        <strong>Ekuivalensi Tag $GF(2^{128})$</strong>
+      </div>
+      <p class="small muted">Pohon reduksi polinomial paralel &amp; matriks verifikasi 100% bit-identical vs RFC 8452 upstream.</p>
+      <code class="small">presentation_domain1_equivalence.png</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 2</span>
+        <strong>Boundary &amp; Fallback</strong>
+      </div>
+      <p class="small muted">Visualisasi partisi data multi-entropi dan aktivasi fallback segmen tunggal (<code>parallel_not_exercised</code>).</p>
+      <code class="small">presentation_domain2_entropy_boundary.png</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 3</span>
+        <strong>Trade-Off Arsitektur</strong>
+      </div>
+      <p class="small muted">Komparasi trade-off rasio kompresi maksimal (Single-Frame) vs throughput paralel (Independent-Frames).</p>
+      <code class="small">presentation_domain3_tradeoff.png</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 4</span>
+        <strong>Integritas Pre-Auth AEAD</strong>
+      </div>
+      <p class="small muted">Diagram model keamanan verifikasi tag sebelum dekompresi Zstd (jaminan no-plaintext-release).</p>
+      <code class="small">presentation_domain4_preauth_integrity.png</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Domain 5</span>
+        <strong>Metrik Speed, Ratio &amp; Latency</strong>
+      </div>
+      <p class="small muted">Evaluasi metrik komposit: Speed vs Ratio, Decompression Speed, dan latensi kompresi/dekompresi level 1, 3, 7, 11.</p>
+      <code class="small">presentation_domain5_metrics.png &amp; comprehensive_benchmark_metrics.png</code>
+    </div>
+    <div class="domain-card">
+      <div class="domain-header">
+        <span class="chip">Master Overview</span>
+        <strong>Ringkasan Eksekutif 5 Domain</strong>
+      </div>
+      <p class="small muted">Infografik dashboard konsolidasi ringkasan eksekutif seluruh 5 domain pengujian riset tesis.</p>
+      <code class="small">presentation_5domains_master_summary.png</code>
+    </div>
+  </div>
+</section>
+
+<section class="card form-card" id="bench-config-panel">
+  <header class="card-head">
+    <h3>Konfigurasi Pengujian Bab 3</h3>
+    <span class="badge badge-live">Parameter Eksekusi</span>
+  </header>
+  <form id="bench-form" class="form">
+    <div class="grid two">
+      <div class="field">
+        <label for="bench-segment">Ukuran Segmen POLYVAL</label>
+        <select id="bench-segment" name="segment_size" class="input">
+          <option value="16384">16 KiB (Fine-grained / Uji batas overhead)</option>
+          <option value="65536" selected>64 KiB (Default Thesis RFC-optimal)</option>
+          <option value="131072">128 KiB</option>
+          <option value="262144">256 KiB</option>
+          <option value="1048576">1 MiB (Coarse-grained)</option>
+        </select>
+        <p class="hint">Ukuran segmen partisi GF(2^128) pohon reduksi paralel.</p>
+      </div>
+      <div class="field">
+        <label for="bench-iterations">Iterasi Pengukuran Rata-rata</label>
+        <select id="bench-iterations" name="iterations" class="input">
+          <option value="1">1 iterasi (Cepat / Preview)</option>
+          <option value="3">3 iterasi</option>
+          <option value="5" selected>5 iterasi (Standar Stabil)</option>
+          <option value="10">10 iterasi (Presisi Tinggi)</option>
+        </select>
+        <p class="hint">Jumlah perulangan sample setelah fase warmup.</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Variasi Beban Payload Data</label>
+      <div class="checkbox-group">
+        <label class="checkbox-item"><input type="checkbox" name="payload_size" value="65536" checked> 64 KiB</label>
+        <label class="checkbox-item"><input type="checkbox" name="payload_size" value="262144" checked> 256 KiB</label>
+        <label class="checkbox-item"><input type="checkbox" name="payload_size" value="1048576" checked> 1 MiB</label>
+        <label class="checkbox-item"><input type="checkbox" name="payload_size" value="4194304" checked> 4 MiB</label>
+        <label class="checkbox-item"><input type="checkbox" name="payload_size" value="16777216" checked> 16 MiB</label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="checkbox-item">
+        <input type="checkbox" id="bench-include-modes" name="include_crypto_modes" checked>
+        <span>Sertakan komparasi baseline standar (Full Cipher AES-GCM-SIV & Upstream Oracle RFC 8452)</span>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" id="bench-run">
+        <span class="spinner" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <span>Jalankan Benchmark Komparatif</span>
+      </button>
+      <button type="button" class="btn btn-ghost" id="bench-run-default">
+        Reset & Jalankan Suite Standar
+      </button>
+    </div>
+  </form>
 </section>
 
 <section class="results" aria-live="polite" id="bench-results">
   <div class="card empty-state" data-empty>
     <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50V30h8v20zm14 0V14h8v36zm14 0V36h8v14z" fill="currentColor" opacity=".3"/></svg>
-    <h3>Belum dijalankan</h3>
-    <p class="muted">Benchmark dapat memakan waktu beberapa detik. Hasil adalah rata-rata iterasi singkat; gunakan Criterion untuk interval kepercayaan.</p>
+    <h3>Belum Ada Data Hasil Benchmark</h3>
+    <p class="muted">Pilih parameter di atas lalu tekan <strong>Jalankan Benchmark Komparatif</strong> untuk menghasilkan visualisasi grafik throughput, kurva speedup ratio, dan tabel analitik Bab 3.</p>
   </div>
-  <div data-result hidden>
+
+  <div data-result hidden class="bench-analytics-container">
+    <!-- Environment Fingerprint Card -->
+    <article class="card environment-card">
+      <header class="card-head">
+        <h3>Metadata Sidik Jari Lingkungan Pengujian</h3>
+        <span class="badge badge-live" data-env-badge>Reproducibility Trace</span>
+      </header>
+      <div class="grid four env-grid">
+        <div class="env-item"><span class="label">Sistem Operasi / Arsitektur</span><strong data-env-os>—</strong></div>
+        <div class="env-item"><span class="label">Hardware CPU / Threads</span><strong data-env-cpu>—</strong></div>
+        <div class="env-item"><span class="label">Fitur Instruksi Hardware</span><strong data-env-features>—</strong></div>
+        <div class="env-item"><span class="label">Kompiler Rust & Profil</span><strong data-env-rustc>—</strong></div>
+      </div>
+    </article>
+
+    <!-- Automated Analysis Summary Card -->
+    <article class="card findings-card">
+      <header class="card-head">
+        <h3>Ringkasan Temuan Empiris Bab 3</h3>
+        <span class="chip">Analisis Otomatis</span>
+      </header>
+      <div class="grid three findings-grid">
+        <div class="finding-box">
+          <span class="finding-title">Titik Impas (Break-Even)</span>
+          <strong class="finding-val" data-find-breakeven>—</strong>
+          <small class="muted">Ambang batas payload di mana speedup $S &gt; 1.0\times$</small>
+        </div>
+        <div class="finding-box">
+          <span class="finding-title">Peak Speedup Teramati</span>
+          <strong class="finding-val" data-find-speedup>—</strong>
+          <small class="muted">Akselerasi maksimum pada ukuran payload optimal</small>
+        </div>
+        <div class="finding-box">
+          <span class="finding-title">Efisiensi Thread Paralel</span>
+          <strong class="finding-val" data-find-efficiency>—</strong>
+          <small class="muted">Rasio skalabilitas komputasi multi-core Rayon</small>
+        </div>
+      </div>
+    </article>
+
+    <!-- Comparative Throughput Chart Card -->
     <article class="card">
-      <header class="card-head"><h3>Throughput (MiB/s)</h3>
-        <ul class="legend inline"><li><span class="sw fill-a"></span>Sekuensial</li><li><span class="sw fill-b"></span>Paralel</li></ul>
+      <header class="card-head">
+        <div>
+          <h3>Visualisasi Throughput Komparatif (MiB/s)</h3>
+          <p class="muted small">Throughput komputasi sekuensial vs paralel vs baseline standar.</p>
+        </div>
+        <ul class="legend inline">
+          <li><span class="sw fill-a"></span> Sekuensial RFC 8452</li>
+          <li><span class="sw fill-b"></span> Paralel Segmen (Proposed)</li>
+          <li><span class="sw fill-c"></span> Baseline Upstream / Full Cipher</li>
+        </ul>
       </header>
       <div class="chart" data-chart></div>
     </article>
+
+    <!-- Speedup Ratio & Efficiency Scaling Card -->
     <article class="card">
-      <header class="card-head"><h3>Detail</h3><button type="button" class="btn btn-sm btn-ghost" id="bench-export">Unduh JSON</button></header>
+      <header class="card-head">
+        <div>
+          <h3>Rasio Speedup ($S = T_{seq} / T_{par}$) & Peringatan Segmen</h3>
+          <p class="muted small">Garis akselerasi aktual terhadap jumlah segmen data.</p>
+        </div>
+      </header>
+      <div class="speedup-chart" data-speedup-chart></div>
+    </article>
+
+    <!-- Comparative Detail Table & Export Hub -->
+    <article class="card">
+      <header class="card-head export-head">
+        <div>
+          <h3>Tabel Evaluasi Komparatif Bab 3</h3>
+          <p class="muted small">Tabel data empiris lengkap yang siap diekspor ke naskah tesis.</p>
+        </div>
+        <div class="export-actions">
+          <button type="button" class="btn btn-sm btn-outline" id="bench-export-jsonl" title="Ekspor format JSONL standar scripts/summarize_bench.py">
+            Unduh JSONL
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="bench-export-csv" title="Ekspor data CSV tabel Bab 3">
+            Unduh CSV
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="bench-copy-markdown" title="Salin cuplikan tabel Markdown untuk Bab 3">
+            Salin Markdown
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="bench-copy-latex" title="Salin kode tabel LaTeX tesis">
+            Salin LaTeX
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="bench-download-csv" title="Unduh berkas benchmark_results.csv">
+            Unduh benchmark_results.csv
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost" id="bench-export" title="Unduh JSON mentah">
+            JSON
+          </button>
+        </div>
+      </header>
+
       <div class="table-wrap">
-        <table class="table">
-          <thead><tr>
-            <th scope="col">Payload</th><th scope="col">Segmen</th><th scope="col">Threads</th><th scope="col">Iterasi</th>
-            <th scope="col" class="num">Seq MiB/s</th><th scope="col" class="num">Par MiB/s</th><th scope="col" class="num">Speedup</th><th scope="col" class="num">Efisiensi</th><th scope="col">Tag</th>
-          </tr></thead>
+        <table class="table" id="bench-data-table">
+          <thead>
+            <tr>
+              <th scope="col">Case ID / Arm</th>
+              <th scope="col">Payload</th>
+              <th scope="col">Segmen</th>
+              <th scope="col">Threads</th>
+              <th scope="col" class="num">Latensi Seq (µs)</th>
+              <th scope="col" class="num">Latensi Par (µs)</th>
+              <th scope="col" class="num">Seq MiB/s</th>
+              <th scope="col" class="num">Par MiB/s</th>
+              <th scope="col" class="num">Speedup ($S$)</th>
+              <th scope="col" class="num">Efisiensi ($E$)</th>
+              <th scope="col">Kebenaran Tag (Oracle)</th>
+            </tr>
+          </thead>
           <tbody data-rows></tbody>
         </table>
       </div>
-      <p class="hint">Speedup = latensi sekuensial / latensi paralel pada mesin ini. Efisiensi = speedup / threads. Payload yang hanya menghasilkan satu segmen tidak menjalankan jalur paralel.</p>
+      <p class="hint">
+        <strong>Guardrail Kebenaran Ilmiah:</strong> Kasus dengan payload $\le$ ukuran segmen ditandai secara akurat sebagai <code>parallel_not_exercised</code> untuk mencegah klaim speedup semu. Verifikasi tag mencocokkan bit-for-bit seluruh blok GF(2^128).
+      </p>
     </article>
   </div>
 </section>

@@ -16,7 +16,6 @@ pub use upload::{ObjectError, UPLOAD_ROUTE, UploadConfig, UploadHeaders, UploadR
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use todo_crypto::{
     CryptoError, TagEquivalenceReport, assert_aes_gcm_siv_equivalence, assert_polyval_equivalence,
 };
@@ -26,6 +25,7 @@ use todo_zstd::{
     CompressionMode, PipelineError, PipelineVerificationReport, SealedStream, SegmentationStrategy,
     StreamCryptoPipeline,
 };
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// Upper bound on payloads accepted by the verification endpoint (it runs the
 /// pipeline several times and holds multiple copies in memory).

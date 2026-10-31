@@ -81,11 +81,7 @@ impl<S: BlockStore> ObjectStore<S> {
     /// Production callers should durably journal [`StagedObject::root`] and the public
     /// sealed-object metadata before [`Self::commit_staged`]. This ordering closes the
     /// crash window between an IPFS pin and the PostgreSQL metadata commit.
-    pub async fn stage_object<D>(
-        &self,
-        object_id: &str,
-        data: D,
-    ) -> Result<StagedObject, IpfsError>
+    pub async fn stage_object<D>(&self, object_id: &str, data: D) -> Result<StagedObject, IpfsError>
     where
         D: AsRef<[u8]> + Send + Sync + 'static,
     {
@@ -136,10 +132,7 @@ impl<S: BlockStore> ObjectStore<S> {
 
     /// Atomically publish a staged root according to the backend's recursive-pin
     /// semantics. The operation is idempotent for content-addressed backends.
-    pub async fn commit_staged(
-        &self,
-        staged: StagedObject,
-    ) -> Result<PublishedObject, IpfsError> {
+    pub async fn commit_staged(&self, staged: StagedObject) -> Result<PublishedObject, IpfsError> {
         // Re-read the complete DAG before making it durable/visible. `write_object_to`
         // verifies the root CID, every child CID and every declared child size while
         // streaming into a sink, so a missing/corrupt staged chunk cannot be pinned as

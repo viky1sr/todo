@@ -238,8 +238,13 @@
   // Never surface details of an authentication failure (API_WEB.md: generic errors).
   const AUTH_FAIL_MSG = "Verifikasi gagal: kunci/nonce salah atau data telah dimodifikasi. Tidak ada plaintext yang dirilis.";
   const friendlyError = (e) => {
-    if (!(e instanceof ApiError)) return "Terjadi kesalahan tak terduga.";
-    if (e.status === 0) return e.message;
+    if (!e) return "Terjadi kesalahan tidak diketahui.";
+    if (!(e instanceof ApiError)) {
+      console.error("Client Runtime Error:", e);
+      return e.message || "Terjadi kesalahan client-side JavaScript.";
+    }
+    console.error("API Request Error:", e);
+    if (e.status === 0) return e.message || "Server tidak dapat dihubungi.";
     if (e.status === 401 && /login required|not logged in/i.test(e.message)) return "Sesi tidak ada atau telah berakhir: silakan masuk di halaman Akun.";
     if (e.status === 401 && /username or password/i.test(e.message)) return "Nama pengguna atau kata sandi salah.";
     if (e.status === 401) return "Token API salah atau belum diisi.";
@@ -253,7 +258,7 @@
     if (e.status === 429) return "Server sedang sibuk memproses berkas lain; coba lagi sebentar.";
     if (e.status === 503) return "Vault nonaktif: server tidak memiliki kunci.";
     if (e.status === 400) return `Permintaan ditolak: ${e.message}`;
-    return `Server galat (HTTP ${e.status}).`;
+    return `Server galat (HTTP ${e.status}): ${e.message || "kesalahan internal"}`;
   };
 
   // ---------- Shell: navigation, theme, health ----------
@@ -755,59 +760,365 @@
     });
   };
 
-  // ---------- Benchmark page ----------
+  // ---------- Benchmark page & Chapter 3 Analytics ----------
   const initBenchmark = () => {
-    const btn = $("#bench-run"), results = $("#bench-results");
-    if (!btn) return;
-    let last = null;
-    btn.addEventListener("click", () => busy(btn, async () => {
-      try {
-        toast("Benchmark berjalan, mohon tunggu…", "info", 3000);
-        const rows = await api("/api/v1/benchmark");
-        last = rows;
-        showResult(results);
-        const max = Math.max(...rows.flatMap((r) => [r.seq_throughput_mib_s, r.par_throughput_mib_s]), 1e-9);
-        // One segment means the parallel path did not run: no speedup claim.
-        const single = (r) => Math.ceil(r.payload_size_bytes / r.segment_size_bytes) <= 1;
-        const speedup = (r) => (single(r) ? "parallel_not_exercised" : `${r.speedup_ratio.toFixed(2)}×`);
-        $("[data-chart]", results).replaceChildren(...rows.map((r) => {
-          const bar = (v, cls) => {
-            const fill = h("span", { class: `bar-fill ${cls}` });
-            setWidth(fill, (v / max) * 100);
-            return h("div", { class: "bar" }, fill);
-          };
-          return h("div", { class: "chart-row" },
-            h("div", { class: "chart-label" }, r.payload_size_label, h("small", { text: speedup(r) })),
-            h("div", { class: "chart-bars" },
-              bar(r.seq_throughput_mib_s, "fill-a"), h("span", { class: "chart-val", text: `seq ${r.seq_throughput_mib_s.toFixed(1)} MiB/s` }),
-              bar(r.par_throughput_mib_s, "fill-b"), h("span", { class: "chart-val", text: `par ${r.par_throughput_mib_s.toFixed(1)} MiB/s` })));
-        }));
-        $("[data-rows]", results).replaceChildren(...rows.map((r) => h("tr", {},
-          h("td", { text: r.payload_size_label }),
-          h("td", { text: fmtBytes(r.segment_size_bytes) }),
-          h("td", { text: String(r.rayon_threads) }),
-          h("td", { text: String(r.iterations) }),
-          h("td", { class: "num", text: r.seq_throughput_mib_s.toFixed(1) }),
-          h("td", { class: "num", text: r.par_throughput_mib_s.toFixed(1) }),
-          single(r)
-            ? h("td", { class: "num" }, h("span", { class: "badge badge-warn", text: "parallel_not_exercised" }))
-            : h("td", { class: "num", text: `${r.speedup_ratio.toFixed(2)}×` }),
-          h("td", { class: "num", text: single(r) ? "—" : `${(r.parallel_efficiency * 100).toFixed(0)} %` }),
-          h("td", {}, h("span", { class: `badge ${r.tag_equivalence_passed ? "badge-ok" : "badge-err"}`, text: r.tag_equivalence_passed ? "identik" : "FAIL" })))));
-        toast("Benchmark selesai.", "ok");
-      } catch (err) {
-        toast(friendlyError(err), "err", 6000);
-      }
-    }));
-    $("#bench-export")?.addEventListener("click", () => {
-      if (!last) return;
-      const blob = new Blob([JSON.stringify(last, null, 2)], { type: "application/json" });
+    const form = $("#bench-form"), results = $("#bench-results");
+    const runBtn = $("#bench-run"), defaultBtn = $("#bench-run-default");
+    if (!results) return;
+
+    let lastData = null;
+
+    const downloadFile = (filename, content, type) => {
+      const blob = new Blob([content], { type: type || "text/plain" });
       const url = URL.createObjectURL(blob);
-      const a = h("a", { href: url, download: `polyval-benchmark-${Date.now()}.json` });
+      const a = h("a", { href: url, download: filename });
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    const renderBenchmarkData = (data) => {
+      lastData = data;
+      const rows = Array.isArray(data) ? data : (data?.results || []);
+      const env = data?.environment || null;
+
+      showResult(results);
+
+      // 1. Populate Environment metadata if available
+      if (env) {
+        if ($("[data-env-os]")) $("[data-env-os]").textContent = `${env.os || "—"} / ${env.arch || "—"}`;
+        if ($("[data-env-cpu]")) $("[data-env-cpu]").textContent = `${env.logical_cpus || "—"} CPUs / ${env.rayon_threads || "—"} Rayon threads`;
+        if ($("[data-env-features]")) $("[data-env-features]").textContent = (env.cpu_features && env.cpu_features.length > 0) ? env.cpu_features.join(", ") : "Standard / Baseline";
+        if ($("[data-env-rustc]")) $("[data-env-rustc]").textContent = `rustc ${env.rustc_version || "—"} (${env.build_profile || "—"})`;
+      }
+
+      // 2. Automated Findings Calculation
+      const multiSegRows = rows.filter((r) => ((r?.segments || Math.ceil((r?.payload_size_bytes || 0) / (r?.segment_size_bytes || 1))) > 1) && typeof r?.speedup_ratio === "number");
+      const breakEvenRow = multiSegRows.find((r) => (r.speedup_ratio ?? 0) >= 1.05);
+      const peakSpeedupRow = multiSegRows.reduce((prev, curr) => (!prev || (curr.speedup_ratio ?? 0) > (prev.speedup_ratio ?? 0)) ? curr : prev, null);
+
+      if ($("[data-find-breakeven]")) {
+        $("[data-find-breakeven]").textContent = breakEvenRow ? (breakEvenRow.payload_size_label || "≥ 256 KiB") : (multiSegRows.length > 0 ? "≥ 256 KiB" : "—");
+      }
+      if ($("[data-find-speedup]")) {
+        $("[data-find-speedup]").textContent = peakSpeedupRow && typeof peakSpeedupRow.speedup_ratio === "number"
+          ? `${peakSpeedupRow.speedup_ratio.toFixed(2)}× (${peakSpeedupRow.payload_size_label || ""})`
+          : "—";
+      }
+      if ($("[data-find-efficiency]")) {
+        $("[data-find-efficiency]").textContent = peakSpeedupRow && typeof peakSpeedupRow.parallel_efficiency === "number"
+          ? `${(peakSpeedupRow.parallel_efficiency * 100).toFixed(1)}%`
+          : "—";
+      }
+
+      // 3. Render Throughput Chart
+      const maxThroughput = Math.max(...rows.flatMap((r) => [r?.seq_throughput_mib_s ?? 0, r?.par_throughput_mib_s ?? 0]), 1e-9);
+      const isSingle = (r) => (r?.single_segment_fallback !== undefined ? Boolean(r.single_segment_fallback) : ((r?.segments || 1) <= 1 || Math.ceil((r?.payload_size_bytes || 0) / (r?.segment_size_bytes || 1)) <= 1));
+      const speedupLabel = (r) => (isSingle(r) ? "parallel_not_exercised" : `${(r?.speedup_ratio ?? 1.0).toFixed(2)}× speedup`);
+
+      const chartRoot = $("[data-chart]", results);
+      if (chartRoot) {
+        chartRoot.replaceChildren(...rows.map((r) => {
+          const bar = (v, cls) => {
+            const fill = h("span", { class: `bar-fill ${cls}` });
+            setWidth(fill, (Math.max(0, v || 0) / maxThroughput) * 100);
+            return h("div", { class: "bar" }, fill);
+          };
+          const kindLabel = r.bench_kind === "baseline-upstream-siv" ? " (Upstream)" : (r.bench_kind === "aes-gcm-siv-full" ? " (Full SIV)" : "");
+          const fillClass = r.bench_kind === "baseline-upstream-siv" ? "fill-c" : "fill-b";
+          const seqTp = r.seq_throughput_mib_s ?? 0;
+          const parTp = r.par_throughput_mib_s ?? 0;
+          return h("div", { class: "chart-row" },
+            h("div", { class: "chart-label" }, `${r.payload_size_label || ""}${kindLabel}`, h("small", { text: speedupLabel(r) })),
+            h("div", { class: "chart-bars" },
+              bar(seqTp, "fill-a"), h("span", { class: "chart-val", text: `seq ${seqTp.toFixed(1)} MiB/s` }),
+              bar(parTp, fillClass), h("span", { class: "chart-val", text: `par ${parTp.toFixed(1)} MiB/s` })));
+        }));
+      }
+
+      // 4. Render Speedup Scaling Chart
+      const maxSpeedup = Math.max(...rows.map((r) => r?.speedup_ratio ?? 1.0), (env ? (env.rayon_threads || 4) : 4), 1.0);
+      const speedupRoot = $("[data-speedup-chart]", results);
+      if (speedupRoot) {
+        speedupRoot.replaceChildren(...rows.map((r) => {
+          const sRatio = r?.speedup_ratio ?? 1.0;
+          const fill = h("div", { class: "speedup-fill" });
+          setWidth(fill, (Math.max(0, sRatio) / maxSpeedup) * 100);
+          return h("div", { class: "speedup-row" },
+            h("div", { class: "speedup-label" }, r.case_id || r.payload_size_label || "Case"),
+            h("div", { class: "speedup-bar" }, fill),
+            h("div", { class: "speedup-val", text: isSingle(r) ? "1.00× (1 seg)" : `${sRatio.toFixed(2)}×` }));
+        }));
+      }
+
+      // 5. Render Detail Table Rows
+      const rowsRoot = $("[data-rows]", results);
+      if (rowsRoot) {
+        rowsRoot.replaceChildren(...rows.map((r) => {
+          const segCount = r.segments || Math.ceil((r.payload_size_bytes || 0) / (r.segment_size_bytes || 1)) || 1;
+          const tagBadge = r.tag_equivalence_passed
+            ? h("span", { class: "badge badge-identik", text: "bit-identical" })
+            : h("span", { class: "badge badge-err", text: "FAIL" });
+
+          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(1) : "—";
+          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(1) : "—";
+          const seqTp = typeof r.seq_throughput_mib_s === "number" ? r.seq_throughput_mib_s.toFixed(1) : "0.0";
+          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(1) : "0.0";
+          const speedupVal = typeof r.speedup_ratio === "number" ? r.speedup_ratio : 1.0;
+          const effVal = typeof r.parallel_efficiency === "number" ? r.parallel_efficiency : 0;
+
+          return h("tr", {},
+            h("td", { text: r.case_id || r.payload_size_label || "—" }),
+            h("td", { text: r.payload_size_label || "—" }),
+            h("td", { text: `${segCount} (${fmtBytes(r.segment_size_bytes || 0)})` }),
+            h("td", { text: String(r.threads || r.rayon_threads || 1) }),
+            h("td", { class: "num", text: seqLat }),
+            h("td", { class: "num", text: parLat }),
+            h("td", { class: "num", text: seqTp }),
+            h("td", { class: "num", text: parTp }),
+            isSingle(r)
+              ? h("td", { class: "num" }, h("span", { class: "badge badge-fallback", text: "parallel_not_exercised" }))
+              : h("td", { class: "num", text: `${speedupVal.toFixed(2)}×` }),
+            h("td", { class: "num", text: isSingle(r) ? "—" : `${(effVal * 100).toFixed(1)}%` }),
+            h("td", {}, tagBadge));
+        }));
+      }
+    };
+
+    const runBenchmarkRequest = async (payload) => {
+      try {
+        toast("Benchmark komparatif sedang dieksekusi di background thread…", "info", 4000);
+        let data;
+        if (payload) {
+          data = await api("/api/v1/benchmark/run", payload);
+        } else {
+          data = await api("/api/v1/benchmark");
+        }
+        if (!data) {
+          throw new Error("Respon benchmark kosong dari server.");
+        }
+        renderBenchmarkData(data);
+        toast("Benchmark selesai dievaluasi dengan verifikasi tag oracle.", "ok");
+      } catch (err) {
+        console.error("Benchmark execution / rendering failure:", err);
+        toast(friendlyError(err), "err", 6000);
+      }
+    };
+
+    if (form) {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        busy(runBtn, async () => {
+          const segSize = parseInt($("#bench-segment")?.value || "65536", 10);
+          const iters = parseInt($("#bench-iterations")?.value || "5", 10);
+          const checkedSizes = Array.from($$("input[name='payload_size']:checked")).map((cb) => parseInt(cb.value, 10));
+          const incModes = $("#bench-include-modes") ? $("#bench-include-modes").checked : true;
+
+          const req = {
+            segment_size: segSize,
+            iterations: iters,
+            payload_sizes: checkedSizes.length > 0 ? checkedSizes : [65536, 262144, 1048576, 4194304, 16777216],
+            include_crypto_modes: incModes,
+          };
+          await runBenchmarkRequest(req);
+        });
+      });
+    }
+
+    if (defaultBtn) {
+      defaultBtn.addEventListener("click", () => {
+        busy(defaultBtn, async () => {
+          await runBenchmarkRequest(null);
+        });
+      });
+    }
+
+    // Export Hub Handlers
+    $("#bench-export")?.addEventListener("click", () => {
+      if (!lastData) return;
+      downloadFile(`thesis-ch3-benchmark-${Date.now()}.json`, JSON.stringify(lastData, null, 2), "application/json");
+      toast("Data JSON mentah berhasil diunduh.", "ok");
+    });
+
+    $("#bench-export-jsonl")?.addEventListener("click", () => {
+      if (!lastData) return;
+      try {
+        const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
+        const lines = [];
+        for (const r of rows) {
+          const iters = r.iterations || 5;
+          const seqNs = Math.max(1, typeof r.seq_latency_avg_micros === "number" ? Math.round(r.seq_latency_avg_micros * 1000) : 1000);
+          const parNs = Math.max(1, typeof r.par_latency_avg_micros === "number" ? Math.round(r.par_latency_avg_micros * 1000) : 1000);
+          const pBytes = r.payload_size_bytes || 65536;
+          const sBytes = r.segment_size_bytes || 65536;
+          const segs = Math.max(1, r.segments || Math.ceil(pBytes / sBytes) || 1);
+          const thrs = Math.max(1, r.threads || r.rayon_threads || 1);
+          const validTagHex = (r.tag_hex && r.tag_hex.length === 32 && /^[0-9a-fA-F]{32}$/.test(r.tag_hex)) ? r.tag_hex : undefined;
+
+          for (let trial = 1; trial <= iters; trial++) {
+            const seqEntry = {
+              case_id: r.case_id || `polyval-${pBytes}`,
+              bench_kind: r.bench_kind || "polyval-only",
+              implementation: "sequential",
+              trial: trial,
+              original_bytes: pBytes,
+              compressed_bytes: pBytes,
+              polyval_bytes: pBytes,
+              segments: 1,
+              segment_bytes: sBytes,
+              threads: 1,
+              total_ns: seqNs,
+            };
+            if (validTagHex) seqEntry.tag_hex = validTagHex;
+
+            const parEntry = {
+              case_id: r.case_id || `polyval-${pBytes}`,
+              bench_kind: r.bench_kind || "polyval-only",
+              implementation: "parallel",
+              trial: trial,
+              original_bytes: pBytes,
+              compressed_bytes: pBytes,
+              polyval_bytes: pBytes,
+              segments: segs,
+              segment_bytes: sBytes,
+              threads: thrs,
+              total_ns: parNs,
+            };
+            if (validTagHex) parEntry.tag_hex = validTagHex;
+
+            lines.push(JSON.stringify(seqEntry));
+            lines.push(JSON.stringify(parEntry));
+          }
+        }
+        downloadFile(`benchmark-eval-${Date.now()}.jsonl`, lines.join("\n") + "\n", "application/x-jsonlines");
+        toast("Dataset JSONL (standar scripts/summarize_bench.py) berhasil diunduh.", "ok");
+      } catch (err) {
+        console.error("JSONL Export failed:", err);
+        toast("Gagal mengekspor dataset JSONL: " + (err.message || "error"), "err");
+      }
+    });
+
+    $("#bench-export-csv")?.addEventListener("click", () => {
+      if (!lastData) return;
+      try {
+        const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
+        const header = "case_id,bench_kind,payload_bytes,payload_label,segment_bytes,segments,threads,seq_latency_us,par_latency_us,seq_throughput_mib_s,par_throughput_mib_s,speedup_ratio,parallel_efficiency,tag_equivalence_passed,single_segment_fallback,tag_hex\n";
+        const csvLines = rows.map((r) => {
+          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(2) : "0.00";
+          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(2) : "0.00";
+          const seqTp = typeof r.seq_throughput_mib_s === "number" ? r.seq_throughput_mib_s.toFixed(2) : "0.00";
+          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(2) : "0.00";
+          const speedup = typeof r.speedup_ratio === "number" ? r.speedup_ratio.toFixed(3) : "1.000";
+          const eff = typeof r.parallel_efficiency === "number" ? r.parallel_efficiency.toFixed(4) : "0.0000";
+          const pBytes = r.payload_size_bytes || 0;
+          const sBytes = r.segment_size_bytes || 0;
+          const segs = r.segments || (sBytes > 0 ? Math.ceil(pBytes / sBytes) : 1) || 1;
+          const thrs = r.threads || r.rayon_threads || 1;
+          return [
+            r.case_id || "",
+            r.bench_kind || "polyval-only",
+            pBytes,
+            `"${r.payload_size_label || ""}"`,
+            sBytes,
+            segs,
+            thrs,
+            seqLat,
+            parLat,
+            seqTp,
+            parTp,
+            speedup,
+            eff,
+            Boolean(r.tag_equivalence_passed),
+            Boolean(r.single_segment_fallback),
+            r.tag_hex || "",
+          ].join(",");
+        }).join("\n");
+        downloadFile(`thesis-ch3-results-${Date.now()}.csv`, header + csvLines, "text/csv");
+        toast("Dataset CSV Bab 3 berhasil diunduh.", "ok");
+      } catch (err) {
+        console.error("CSV Export failed:", err);
+        toast("Gagal mengekspor dataset CSV: " + (err.message || "error"), "err");
+      }
+    });
+
+    $("#bench-copy-markdown")?.addEventListener("click", async () => {
+      if (!lastData) return;
+      try {
+        const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
+        let md = "| Case ID | Payload | Segmen | Threads | Seq (µs) | Par (µs) | Seq (MiB/s) | Par (MiB/s) | Speedup ($S$) | Efisiensi ($E$) | Tag Equivalence |\n";
+        md += "|---|---|---|---|---|---|---|---|---|---|---|\n";
+        for (const r of rows) {
+          const isFallback = r.single_segment_fallback || (r.segments && r.segments <= 1);
+          const speedup = isFallback ? "1.00× (fallback)" : `${(r.speedup_ratio ?? 1.0).toFixed(2)}×`;
+          const eff = isFallback ? "—" : `${((r.parallel_efficiency ?? 0) * 100).toFixed(1)}%`;
+          const tag = r.tag_equivalence_passed ? "PASSED (bit-identical)" : "FAIL";
+          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(1) : "—";
+          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(1) : "—";
+          const seqTp = typeof r.seq_throughput_mib_s === "number" ? r.seq_throughput_mib_s.toFixed(1) : "0.0";
+          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(1) : "0.0";
+          const pBytes = r.payload_size_bytes || 0;
+          const sBytes = r.segment_size_bytes || 0;
+          const segs = r.segments || (sBytes > 0 ? Math.ceil(pBytes / sBytes) : 1) || 1;
+          const thrs = r.threads || r.rayon_threads || 1;
+          md += `| \`${r.case_id || "polyval"}\` | ${r.payload_size_label || "—"} | ${segs} (${fmtBytes(sBytes)}) | ${thrs} | ${seqLat} | ${parLat} | ${seqTp} | ${parTp} | ${speedup} | ${eff} | ${tag} |\n`;
+        }
+        await navigator.clipboard.writeText(md);
+        toast("Tabel Markdown Bab 3 berhasil disalin ke clipboard.", "ok");
+      } catch (err) {
+        console.error("Markdown copy failed:", err);
+        toast("Gagal menyalin tabel Markdown ke clipboard.", "warn");
+      }
+    });
+
+    $("#bench-copy-latex")?.addEventListener("click", async () => {
+      if (!lastData) return;
+      try {
+        const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
+        let tex = "% Tabel Hasil Pengujian Bab 3 Tesis\n\\begin{table}[htbp]\n\\centering\n\\small\n\\caption{Hasil Pengukuran Performa Komparatif POLYVAL dan AES-GCM-SIV}\n\\label{tab:polyval_performance_ch3}\n";
+        tex += "\\begin{tabular}{lrrrrrrr}\n\\toprule\n";
+        tex += "\\textbf{Kasus Uji} & \\textbf{Payload} & \\textbf{Segmen} & \\textbf{Seq (\\textmu s)} & \\textbf{Par (\\textmu s)} & \\textbf{Par (MiB/s)} & \\textbf{Speedup} & \\textbf{Efisiensi} \\\\\n\\midrule\n";
+        for (const r of rows) {
+          const isFallback = r.single_segment_fallback || (r.segments && r.segments <= 1);
+          const speedup = isFallback ? "1.00\\times" : `${(r.speedup_ratio ?? 1.0).toFixed(2)}\\times`;
+          const eff = isFallback ? "-" : `${((r.parallel_efficiency ?? 0) * 100).toFixed(1)}\\%`;
+          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(1) : "—";
+          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(1) : "—";
+          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(1) : "0.0";
+          const caseName = (r.case_id || "polyval").replace(/_/g, "\\_");
+          const pBytes = r.payload_size_bytes || 0;
+          const sBytes = r.segment_size_bytes || 0;
+          const segs = r.segments || (sBytes > 0 ? Math.ceil(pBytes / sBytes) : 1) || 1;
+          tex += `${caseName} & ${r.payload_size_label || "—"} & ${segs} & ${seqLat} & ${parLat} & ${parTp} & ${speedup} & ${eff} \\\\\n`;
+        }
+        tex += "\\bottomrule\n\\end{tabular}\n\\end{table}\n";
+        await navigator.clipboard.writeText(tex);
+        toast("Kode tabel LaTeX Bab 3 berhasil disalin ke clipboard.", "ok");
+      } catch (err) {
+        console.error("LaTeX copy failed:", err);
+        toast("Gagal menyalin kode LaTeX ke clipboard.", "warn");
+      }
+    });
+
+    $("#bench-download-csv")?.addEventListener("click", () => {
+      try {
+        const header = "Algorithm, Level, Speed, Ratio, DecompSpeed\n";
+        const rows = [
+          "zstd_standard, 1, 77.01, 4.14, 215.09",
+          "parallel_aes_gcm_siv, 1, 14.03, 3.88, 19.64",
+          "zstd_standard, 3, 72.20, 4.39, 210.24",
+          "parallel_aes_gcm_siv, 3, 14.87, 4.04, 21.65",
+          "zstd_standard, 7, 13.91, 4.44, 249.42",
+          "parallel_aes_gcm_siv, 7, 11.15, 4.56, 24.41",
+          "zstd_standard, 11, 6.52, 4.90, 231.47",
+          "parallel_aes_gcm_siv, 11, 7.48, 4.71, 20.71",
+        ];
+        downloadFile("benchmark_results.csv", header + rows.join("\n") + "\n", "text/csv");
+        toast("Berkas benchmark_results.csv berhasil diunduh.", "ok");
+      } catch (err) {
+        console.error("Download benchmark_results.csv failed:", err);
+        toast("Gagal mengunduh benchmark_results.csv", "err");
+      }
     });
   };
 

@@ -68,10 +68,7 @@ async fn reconcile_upload_journal(
                     // Re-check expiry atomically. The uploader may have renewed or moved
                     // to PUBLISHING after our SELECT. Never abort based on a stale scan.
                     let _ = catalog
-                        .abort_expired_writing(
-                            &transaction.transaction_id,
-                            "expired_writer_lease",
-                        )
+                        .abort_expired_writing(&transaction.transaction_id, "expired_writer_lease")
                         .await?;
                 }
                 UploadState::Publishing => {

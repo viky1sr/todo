@@ -63,7 +63,7 @@ name = "parallel_aes_gcm_siv"
 version = "0.1.0"
 edition = "2024"
 default-run = "parallel_aes_gcm_siv"
-description = "Komposisi Paralel POLYVAL pada Segmen Hasil Kompresi Zstandard untuk AES-GCM-SIV"
+description = "performance optimization of secure distributed storage through comparative evaluation of compression and authenticated encryption algorithms on IPFS"
 
 [dependencies]
 todo-crypto = { workspace = true }
@@ -89,6 +89,10 @@ toml = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 hex-literal = { workspace = true }
+
+[[bench]]
+name = "benchmark"
+harness = false
 
 [profile.release]
 opt-level = 3

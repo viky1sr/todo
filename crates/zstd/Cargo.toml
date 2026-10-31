@@ -13,3 +13,19 @@ todo-crypto = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 hex-literal = { workspace = true }
+
+[[bench]]
+name = "pipeline_seal_benchmark"
+harness = false
+
+[[bench]]
+name = "pipeline_open_benchmark"
+harness = false
+
+[[bench]]
+name = "pipeline_stream_benchmark"
+harness = false
+
+[[bench]]
+name = "pipeline_metrics_benchmark"
+harness = false

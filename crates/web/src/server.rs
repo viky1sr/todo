@@ -46,8 +46,8 @@ use todo_database::objects::{
 use todo_database::sessions::{Session, SessionStore};
 use todo_rest::server::dispatch;
 use todo_rest::tls::{HANDSHAKE_TIMEOUT, TlsAcceptor};
-use todo_rest::{ObjectError, RestServiceController, UPLOAD_ROUTE, UploadHeaders, UploadReceipt};
 use todo_rest::upload::{UploadLifecycle, UploadLifecycleFuture};
+use todo_rest::{ObjectError, RestServiceController, UPLOAD_ROUTE, UploadHeaders, UploadReceipt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -591,10 +591,13 @@ impl WebApp {
         };
         let Some(lifecycle) = lifecycle else {
             eprintln!("catalog: authenticated upload completed without lifecycle journal");
-            return Response::json(500, json!({
-                "status": "error",
-                "error": "object lifecycle journal missing"
-            }));
+            return Response::json(
+                500,
+                json!({
+                    "status": "error",
+                    "error": "object lifecycle journal missing"
+                }),
+            );
         };
         debug_assert_eq!(owner_id, lifecycle.transaction.owner_id);
         debug_assert_eq!(receipt.object_id, lifecycle.transaction.object_id);
@@ -623,10 +626,7 @@ impl WebApp {
                     o.insert("metadata_store".into(), json!(catalog.kind()));
                     o.insert("generation".into(), json!(lifecycle.generation()));
                     o.insert("object_state".into(), json!(ObjectState::Healthy.as_str()));
-                    o.insert(
-                        "transaction_id".into(),
-                        json!(lifecycle.transaction_id()),
-                    );
+                    o.insert("transaction_id".into(), json!(lifecycle.transaction_id()));
                 }
                 Response::json(200, out)
             }
@@ -650,6 +650,7 @@ impl WebApp {
         }
     }
 
+    #[allow(clippy::result_large_err)]
     async fn begin_upload_lifecycle(
         &self,
         user: Option<u64>,
@@ -935,10 +936,7 @@ impl WebApp {
             ("GET", "/api/v1/health") | ("GET", "/api/v1/crypto-modes")
         );
         if self.auth_enabled() && !public_discovery && self.session(req).await.is_none() {
-            return Response::json(
-                401,
-                json!({ "status": "error", "error": "login required" }),
-            );
+            return Response::json(401, json!({ "status": "error", "error": "login required" }));
         }
         let Ok(body) = std::str::from_utf8(&req.body) else {
             return Response::error(400, "body must be UTF-8 JSON");
@@ -1289,7 +1287,9 @@ async fn handle_connection<S: AsyncRead + AsyncWrite + Unpin>(
                         headers.session_user = user;
                         let lifecycle = match app.begin_upload_lifecycle(user, &mut headers).await {
                             Ok(lifecycle) => lifecycle,
-                            Err(response) => return write_response(&mut stream, &response, None, extra).await,
+                            Err(response) => {
+                                return write_response(&mut stream, &response, None, extra).await;
+                            }
                         };
                         let receipt = todo_rest::upload::upload_object_with_lifecycle(
                             app.controller(),

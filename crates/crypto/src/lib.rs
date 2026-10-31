@@ -46,7 +46,11 @@ pub use aes_gcm_siv_par::{
     aes_gcm_siv_encrypt_parallel, aes_gcm_siv_encrypt_polyval_parallel,
     aes_gcm_siv_encrypt_sequential, build_polyval_record, derive_keys,
 };
-pub use benchmark::{BenchmarkResult, EnvironmentInfo, benchmark_polyval, run_standard_suite};
+pub use benchmark::{
+    BenchmarkRequest, BenchmarkResult, BenchmarkSuiteResponse, EnvironmentInfo,
+    benchmark_crypto_modes, benchmark_polyval, run_custom_suite, run_full_benchmark_suite,
+    run_standard_suite,
+};
 pub use crypto_mode::{
     AEGIS256_TAG_LEN, CRYPTO_MODE_KDF_SALT, CryptoMode, MAX_STREAM_CHUNK_SIZE,
     MIN_STREAM_CHUNK_SIZE, SealedPayload, plan_for_mode,

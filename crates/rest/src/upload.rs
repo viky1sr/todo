@@ -34,8 +34,8 @@ use memmap2::{Mmap, MmapOptions};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt;
-use std::future::Future;
 use std::fs::{File, OpenOptions};
+use std::future::Future;
 use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -635,8 +635,7 @@ pub struct UploadReceipt {
 /// Async hook used by the production web layer to durably persist the deterministic
 /// root and public sealed-object metadata after staging but before the recursive pin.
 /// Returning `Err(())` leaves staged blocks unpinned/GC-eligible and fails the upload.
-pub type UploadLifecycleFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<(), ()>> + Send + 'a>>;
+pub type UploadLifecycleFuture<'a> = Pin<Box<dyn Future<Output = Result<(), ()>> + Send + 'a>>;
 
 pub trait UploadLifecycle: Send + Sync {
     fn before_publish<'a>(&'a self, receipt: &'a UploadReceipt) -> UploadLifecycleFuture<'a>;

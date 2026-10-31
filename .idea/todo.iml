@@ -20,6 +20,8 @@
       <sourceFolder url="file://$MODULE_DIR$/crates/wasm/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/wasm/tests" isTestSource="true" />
       <sourceFolder url="file://$MODULE_DIR$/crates/rukubo/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/benches" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/crates/zstd/benches" isTestSource="true" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
     </content>
     <orderEntry type="inheritedJdk" />

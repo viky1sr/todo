@@ -134,15 +134,17 @@ fn reduce_data_ordered(
         return PolyvalPart::empty();
     }
     if segments <= TREE_LEAF_SEGMENTS {
-        return data.chunks(segment_size).fold(PolyvalPart::empty(), |acc, segment| {
-            acc.combine(segment_part(
-                h_key,
-                segment,
-                segment_size,
-                full_blocks,
-                full_power,
-            ))
-        });
+        return data
+            .chunks(segment_size)
+            .fold(PolyvalPart::empty(), |acc, segment| {
+                acc.combine(segment_part(
+                    h_key,
+                    segment,
+                    segment_size,
+                    full_blocks,
+                    full_power,
+                ))
+            });
     }
 
     // Split only on a segment boundary. Therefore a partial final POLYVAL block can occur only
@@ -151,24 +153,8 @@ fn reduce_data_ordered(
     let split = left_segments * segment_size;
     let (left_data, right_data) = data.split_at(split);
     let (left, right) = rayon::join(
-        || {
-            reduce_data_ordered(
-                h_key,
-                left_data,
-                segment_size,
-                full_blocks,
-                full_power,
-            )
-        },
-        || {
-            reduce_data_ordered(
-                h_key,
-                right_data,
-                segment_size,
-                full_blocks,
-                full_power,
-            )
-        },
+        || reduce_data_ordered(h_key, left_data, segment_size, full_blocks, full_power),
+        || reduce_data_ordered(h_key, right_data, segment_size, full_blocks, full_power),
     );
     left.combine(right)
 }
@@ -188,13 +174,7 @@ pub(crate) fn polyval_part_parallel(
     let h = FieldElement::from(*h_key);
     let full_blocks = (segment_size / POLYVAL_BLOCK_SIZE) as u64;
     let full_power = dot_pow(h, full_blocks);
-    reduce_data_ordered(
-        h_key,
-        data,
-        segment_size,
-        full_blocks,
-        full_power,
-    )
+    reduce_data_ordered(h_key, data, segment_size, full_blocks, full_power)
 }
 
 #[cfg(test)]
