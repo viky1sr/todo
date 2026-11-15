@@ -12,6 +12,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::Duration;
 use todo_ipfs::IpfsError;
@@ -91,6 +92,30 @@ pub struct ApiIpfsFetchPayload {
     pub crypto_mode: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ApiIpfsInspectPayload {
+    pub root_cid: String,
+}
+
+fn sealed_evidence(root: &str, sealed: &SealedStream) -> Value {
+    let preview_len = sealed.ciphertext.len().min(64);
+    json!({
+        "root_cid": root,
+        "crypto_mode": sealed.crypto_mode,
+        "authenticated": sealed.crypto_mode.is_authenticated(),
+        "format_version": sealed.version,
+        "ciphertext_size_bytes": sealed.ciphertext.len(),
+        "ciphertext_sha256": encode_hex(&Sha256::digest(&sealed.ciphertext)),
+        "ciphertext_preview_hex": encode_hex(&sealed.ciphertext[..preview_len]),
+        "ciphertext_preview_bytes": preview_len,
+        "tag_hex": encode_hex(&sealed.tag),
+        "aead_chunks": sealed.aead_chunks().ok(),
+        "stream_chunk_size": sealed.stream_chunk_size,
+        "segments": sealed.segments,
+        "authentication_verified": false,
+    })
+}
+
 #[derive(Debug, Serialize)]
 pub struct HealthResponse {
     pub status: &'static str,
@@ -152,6 +177,7 @@ impl RestApiServer {
         println!("  POST /api/v1/pipeline/verify");
         println!("  POST /api/v1/verify-equivalence");
         println!("  POST /api/v1/ipfs/fetch");
+        println!("  POST /api/v1/ipfs/inspect");
         println!(
             "  POST /api/v1/ipfs/publish   [IPFS backend: {}]",
             self.controller.ipfs_backend().label()
@@ -359,6 +385,7 @@ async fn route(
                 .map_err(|e: IpfsError| RestError::BadRequest(e.to_string()))?;
             let (key, nonce) = parse_key_nonce(&p.key_hex, &p.nonce_hex)?;
             let sealed = controller.fetch_from_ipfs(&root).await?;
+            let mode = sealed.crypto_mode;
             let req = PipelineRecoverRequest {
                 sealed,
                 key,
@@ -369,10 +396,24 @@ async fn route(
             Ok(json!({
                 "success": true,
                 "root_cid": root,
+                "crypto_mode": mode,
+                "authenticated": mode.is_authenticated(),
                 "recovered_size_bytes": res.recovered_data.len(),
                 "recovered_utf8": String::from_utf8(res.recovered_data.clone()).ok(),
                 "recovered_hex": encode_hex(&res.recovered_data),
             }))
+        }
+        ("POST", "/api/v1/ipfs/inspect") => {
+            let p: ApiIpfsInspectPayload = parse(body)?;
+            let root = p
+                .root_cid
+                .parse()
+                .map_err(|e: IpfsError| RestError::BadRequest(e.to_string()))?;
+            let sealed = controller.fetch_from_ipfs(&root).await?;
+            let mut evidence = sealed_evidence(&p.root_cid, &sealed);
+            evidence["backend"] = json!(controller.ipfs_backend());
+            evidence["backend_label"] = json!(controller.ipfs_backend().label());
+            Ok(evidence)
         }
         _ => Err(RestError::BadRequest("route not found".into())),
     }
@@ -390,6 +431,7 @@ pub const API_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/verify-equivalence"),
     ("POST", "/api/v1/ipfs/publish"),
     ("POST", "/api/v1/ipfs/fetch"),
+    ("POST", "/api/v1/ipfs/inspect"),
 ];
 
 /// Route one API request; returns the HTTP status and JSON body. Shared with the web

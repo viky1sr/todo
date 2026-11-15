@@ -799,7 +799,7 @@
       const peakSpeedupRow = multiSegRows.reduce((prev, curr) => (!prev || (curr.speedup_ratio ?? 0) > (prev.speedup_ratio ?? 0)) ? curr : prev, null);
 
       if ($("[data-find-breakeven]")) {
-        $("[data-find-breakeven]").textContent = breakEvenRow ? (breakEvenRow.payload_size_label || "≥ 256 KiB") : (multiSegRows.length > 0 ? "≥ 256 KiB" : "—");
+        $("[data-find-breakeven]").textContent = breakEvenRow ? (breakEvenRow.payload_size_label || "—") : "—";
       }
       if ($("[data-find-speedup]")) {
         $("[data-find-speedup]").textContent = peakSpeedupRow && typeof peakSpeedupRow.speedup_ratio === "number"
@@ -941,96 +941,34 @@
       toast("Data JSON mentah berhasil diunduh.", "ok");
     });
 
-    $("#bench-export-jsonl")?.addEventListener("click", () => {
-      if (!lastData) return;
-      try {
-        const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
-        const lines = [];
-        for (const r of rows) {
-          const iters = r.iterations || 5;
-          const seqNs = Math.max(1, typeof r.seq_latency_avg_micros === "number" ? Math.round(r.seq_latency_avg_micros * 1000) : 1000);
-          const parNs = Math.max(1, typeof r.par_latency_avg_micros === "number" ? Math.round(r.par_latency_avg_micros * 1000) : 1000);
-          const pBytes = r.payload_size_bytes || 65536;
-          const sBytes = r.segment_size_bytes || 65536;
-          const segs = Math.max(1, r.segments || Math.ceil(pBytes / sBytes) || 1);
-          const thrs = Math.max(1, r.threads || r.rayon_threads || 1);
-          const validTagHex = (r.tag_hex && r.tag_hex.length === 32 && /^[0-9a-fA-F]{32}$/.test(r.tag_hex)) ? r.tag_hex : undefined;
-
-          for (let trial = 1; trial <= iters; trial++) {
-            const seqEntry = {
-              case_id: r.case_id || `polyval-${pBytes}`,
-              bench_kind: r.bench_kind || "polyval-only",
-              implementation: "sequential",
-              trial: trial,
-              original_bytes: pBytes,
-              compressed_bytes: pBytes,
-              polyval_bytes: pBytes,
-              segments: 1,
-              segment_bytes: sBytes,
-              threads: 1,
-              total_ns: seqNs,
-            };
-            if (validTagHex) seqEntry.tag_hex = validTagHex;
-
-            const parEntry = {
-              case_id: r.case_id || `polyval-${pBytes}`,
-              bench_kind: r.bench_kind || "polyval-only",
-              implementation: "parallel",
-              trial: trial,
-              original_bytes: pBytes,
-              compressed_bytes: pBytes,
-              polyval_bytes: pBytes,
-              segments: segs,
-              segment_bytes: sBytes,
-              threads: thrs,
-              total_ns: parNs,
-            };
-            if (validTagHex) parEntry.tag_hex = validTagHex;
-
-            lines.push(JSON.stringify(seqEntry));
-            lines.push(JSON.stringify(parEntry));
-          }
-        }
-        downloadFile(`benchmark-eval-${Date.now()}.jsonl`, lines.join("\n") + "\n", "application/x-jsonlines");
-        toast("Dataset JSONL (standar scripts/summarize_bench.py) berhasil diunduh.", "ok");
-      } catch (err) {
-        console.error("JSONL Export failed:", err);
-        toast("Gagal mengekspor dataset JSONL: " + (err.message || "error"), "err");
-      }
-    });
-
     $("#bench-export-csv")?.addEventListener("click", () => {
       if (!lastData) return;
       try {
         const rows = Array.isArray(lastData) ? lastData : (lastData.results || []);
         const header = "case_id,bench_kind,payload_bytes,payload_label,segment_bytes,segments,threads,seq_latency_us,par_latency_us,seq_throughput_mib_s,par_throughput_mib_s,speedup_ratio,parallel_efficiency,tag_equivalence_passed,single_segment_fallback,tag_hex\n";
         const csvLines = rows.map((r) => {
-          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(2) : "0.00";
-          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(2) : "0.00";
-          const seqTp = typeof r.seq_throughput_mib_s === "number" ? r.seq_throughput_mib_s.toFixed(2) : "0.00";
-          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(2) : "0.00";
-          const speedup = typeof r.speedup_ratio === "number" ? r.speedup_ratio.toFixed(3) : "1.000";
-          const eff = typeof r.parallel_efficiency === "number" ? r.parallel_efficiency.toFixed(4) : "0.0000";
-          const pBytes = r.payload_size_bytes || 0;
-          const sBytes = r.segment_size_bytes || 0;
-          const segs = r.segments || (sBytes > 0 ? Math.ceil(pBytes / sBytes) : 1) || 1;
-          const thrs = r.threads || r.rayon_threads || 1;
+          const seqLat = typeof r.seq_latency_avg_micros === "number" ? r.seq_latency_avg_micros.toFixed(2) : "";
+          const parLat = typeof r.par_latency_avg_micros === "number" ? r.par_latency_avg_micros.toFixed(2) : "";
+          const seqTp = typeof r.seq_throughput_mib_s === "number" ? r.seq_throughput_mib_s.toFixed(2) : "";
+          const parTp = typeof r.par_throughput_mib_s === "number" ? r.par_throughput_mib_s.toFixed(2) : "";
+          const speedup = typeof r.speedup_ratio === "number" ? r.speedup_ratio.toFixed(3) : "";
+          const eff = typeof r.parallel_efficiency === "number" ? r.parallel_efficiency.toFixed(4) : "";
           return [
             r.case_id || "",
-            r.bench_kind || "polyval-only",
-            pBytes,
+            r.bench_kind ?? "",
+            r.payload_size_bytes ?? "",
             `"${r.payload_size_label || ""}"`,
-            sBytes,
-            segs,
-            thrs,
+            r.segment_size_bytes ?? "",
+            r.segments ?? "",
+            r.threads ?? r.rayon_threads ?? "",
             seqLat,
             parLat,
             seqTp,
             parTp,
             speedup,
             eff,
-            Boolean(r.tag_equivalence_passed),
-            Boolean(r.single_segment_fallback),
+            r.tag_equivalence_passed ?? "",
+            r.single_segment_fallback ?? "",
             r.tag_hex || "",
           ].join(",");
         }).join("\n");
@@ -1100,26 +1038,7 @@
       }
     });
 
-    $("#bench-download-csv")?.addEventListener("click", () => {
-      try {
-        const header = "Algorithm, Level, Speed, Ratio, DecompSpeed\n";
-        const rows = [
-          "zstd_standard, 1, 77.01, 4.14, 215.09",
-          "parallel_aes_gcm_siv, 1, 14.03, 3.88, 19.64",
-          "zstd_standard, 3, 72.20, 4.39, 210.24",
-          "parallel_aes_gcm_siv, 3, 14.87, 4.04, 21.65",
-          "zstd_standard, 7, 13.91, 4.44, 249.42",
-          "parallel_aes_gcm_siv, 7, 11.15, 4.56, 24.41",
-          "zstd_standard, 11, 6.52, 4.90, 231.47",
-          "parallel_aes_gcm_siv, 11, 7.48, 4.71, 20.71",
-        ];
-        downloadFile("benchmark_results.csv", header + rows.join("\n") + "\n", "text/csv");
-        toast("Berkas benchmark_results.csv berhasil diunduh.", "ok");
-      } catch (err) {
-        console.error("Download benchmark_results.csv failed:", err);
-        toast("Gagal mengunduh benchmark_results.csv", "err");
-      }
-    });
+
   };
 
   // ---------- Storage page ----------
@@ -1128,6 +1047,40 @@
     if (!pub) return;
     initTabs(pub); initKeybox(pub); initDropzone(pub); initSecrets(document); initCopy(pub);
     let lastPublished = null; // in-memory only
+    const modeSelect = pub.elements.crypto_mode, fetchMode = fetchForm.elements.crypto_mode;
+    api("/api/v1/crypto-modes").then((modes) => {
+      for (const select of [modeSelect, fetchMode]) {
+        select.replaceChildren(...modes.map((m) =>
+          h("option", { value: m.crypto_mode, text: `${m.description}${m.authenticated ? "" : " · TANPA AUTENTIKASI"}` })));
+        select.value = "aes-gcm-siv";
+      }
+    }).catch((err) => toast(friendlyError(err), "err", 6000));
+
+    const inspectForm = $("#cid-inspect-form"), inspectSection = $("#cid-inspect");
+    const inspect = async (cid) => {
+      const box = $("[data-result]", inspectSection), error = $("[data-error]", inspectSection);
+      box.hidden = true; error.hidden = true;
+      try {
+        const r = await api("/api/v1/ipfs/inspect", { root_cid: cid });
+        setK(box, "root", r.root_cid);
+        setK(box, "backend", r.backend_label);
+        setK(box, "mode", `${r.crypto_mode} · format v${r.format_version} · ${r.authenticated ? "AEAD" : "tanpa autentikasi"}`);
+        setK(box, "size", fmtBytes(r.ciphertext_size_bytes));
+        setK(box, "hash", r.ciphertext_sha256);
+        setK(box, "tag", r.tag_hex || "tidak ada");
+        setK(box, "preview", r.ciphertext_preview_hex || "(kosong)");
+        box.hidden = false;
+      } catch (err) {
+        error.textContent = err instanceof ApiError ? friendlyError(err) : err.message;
+        error.hidden = false;
+      }
+    };
+    inspectForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const cid = inspectForm.elements.root_cid.value.trim();
+      if (!cid) { toast("Masukkan root CID.", "err"); return; }
+      busy($("[data-run]", inspectForm), () => inspect(cid));
+    });
 
     pub.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1141,8 +1094,10 @@
           id.removeAttribute("aria-invalid");
           const keys = readKeyNonce(pub);
           const input = await collectInput(pub);
-          const r = await api("/api/v1/ipfs/publish", { stream_id: id.value, ...input.data, ...keys });
-          lastPublished = { root: r.root_cid, ...keys };
+          const r = await api("/api/v1/ipfs/publish", { stream_id: id.value, ...input.data, ...keys, crypto_mode: modeSelect.value });
+          lastPublished = { root: r.root_cid, mode: modeSelect.value, ...keys };
+          inspectForm.elements.root_cid.value = r.root_cid;
+          await inspect(r.root_cid);
           const box = $("[data-result]", pub);
           box.hidden = false;
           setK(box, "root", r.root_cid);
@@ -1163,6 +1118,8 @@
       fetchForm.elements.root_cid.value = lastPublished.root;
       fetchForm.elements.key_hex.value = lastPublished.key_hex;
       fetchForm.elements.nonce_hex.value = lastPublished.nonce_hex;
+      fetchMode.value = lastPublished.mode;
+      inspectForm.elements.root_cid.value = lastPublished.root;
       fetchForm.scrollIntoView({ behavior: "smooth", block: "start" });
       fetchForm.elements.root_cid.focus({ preventScroll: true });
     });
@@ -1177,9 +1134,10 @@
           const root = fetchForm.elements.root_cid.value.trim();
           if (!root) throw new Error("Masukkan root CID.");
           const keys = readKeyNonce(fetchForm);
-          const r = await api("/api/v1/ipfs/fetch", { root_cid: root, ...keys });
+          const r = await api("/api/v1/ipfs/fetch", { root_cid: root, ...keys, crypto_mode: fetchMode.value });
           out.hidden = false;
           setK(out, "size", fmtBytes(r.recovered_size_bytes));
+          setK(out, "verify-status", r.authenticated ? "Tag AEAD valid." : "Tanpa autentikasi: integritas tidak diverifikasi.");
           const PREVIEW = 4000;
           if (r.recovered_utf8 != null) {
             setK(out, "preview-label", "Pratinjau UTF-8");
@@ -1188,7 +1146,7 @@
             setK(out, "preview-label", "Pratinjau hex (biner)");
             setK(out, "preview", r.recovered_hex.slice(0, PREVIEW) + (r.recovered_hex.length > PREVIEW ? "…" : ""));
           }
-          toast("Blok terverifikasi, tag valid, data dipulihkan.", "ok");
+          toast(r.authenticated ? "Blok terverifikasi, tag valid, data dipulihkan." : "Blok CID terverifikasi; mode ini tidak memverifikasi tag AEAD.", r.authenticated ? "ok" : "warn");
         } catch (err) {
           const msg = err instanceof ApiError ? friendlyError(err) : err.message;
           errBox.textContent = msg;

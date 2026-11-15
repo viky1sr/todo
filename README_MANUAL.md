@@ -1,5 +1,9 @@
 # Parallel POLYVAL thesis code update
 
+Untuk operasi private IPFS swarm, cara melihat CID hasil upload `todo-web`, dan perbedaan
+antara pin IPFS dengan sidebar Kubo “Files”, baca
+[references/IPFS_PRIVATE_SWARM.md](references/IPFS_PRIVATE_SWARM.md).
+
 Target thesis path:
 
 `Zstandard single compressed stream -> logical POLYVAL segments -> ordered parallel tree composition -> one AES-GCM-SIV tag`

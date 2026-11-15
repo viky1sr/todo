@@ -33,7 +33,7 @@
     <div class="tab-panel" role="tabpanel" id="pub-text" aria-labelledby="pub-tab-text">
       <label class="field">
         <span class="field-label">Plaintext</span>
-        <textarea name="text" rows="5" spellcheck="false">Data ini dikompresi, dienkripsi sebagai satu pesan AES-GCM-SIV, lalu dipecah menjadi blok IPFS.</textarea>
+        <textarea name="text" rows="5" spellcheck="false">Data ini dikompresi, dienkripsi dengan protokol yang dipilih, lalu dipecah menjadi blok IPFS.</textarea>
       </label>
     </div>
     <div class="tab-panel" role="tabpanel" id="pub-file" aria-labelledby="pub-tab-file" hidden>
@@ -72,6 +72,11 @@
       </label>
       <p class="hint warn-hint">Simpan kunci sendiri bila ingin mengambil kembali objek. Kunci tidak dikirim ke IPFS dan tidak disimpan di peramban.</p>
     </fieldset>
+    <label class="field">
+      <span class="field-label">Protokol enkripsi</span>
+      <select name="crypto_mode" data-crypto-modes required><option value="aes-gcm-siv">AES-GCM-SIV</option></select>
+      <span class="field-help muted small">Pilihan dimuat dari <code>GET /api/v1/crypto-modes</code>. XChaCha20 murni tidak memiliki tag atau deteksi manipulasi.</span>
+    </label>
     <div class="actions">
       <button type="submit" class="btn btn-primary" data-run><span class="spinner" aria-hidden="true"></span>Publikasikan</button>
     </div>
@@ -113,12 +118,16 @@
       <span class="field-label">Nonce (hex)</span>
       <input type="text" name="nonce_hex" autocomplete="off" spellcheck="false" required>
     </label>
+    <label class="field">
+      <span class="field-label">Protokol yang diharapkan</span>
+      <select name="crypto_mode" required><option value="aes-gcm-siv">AES-GCM-SIV</option></select>
+    </label>
     <div class="actions">
       <button type="submit" class="btn btn-primary" data-run><span class="spinner" aria-hidden="true"></span>Ambil</button>
     </div>
     <div class="fetch-result" data-result hidden>
       <div class="callout callout-ok">
-        <strong>Tag AEAD valid.</strong> Plaintext dirilis setelah verifikasi dan dekompresi berhasil (<span data-k="size"></span>).
+        <strong data-k="verify-status"></strong> Data dipulihkan dan didekompresi (<span data-k="size"></span>).
       </div>
       <label class="field">
         <span class="field-label" data-k="preview-label">Pratinjau</span>
@@ -128,6 +137,27 @@
     <div class="callout callout-err" data-error hidden></div>
   </form>
 </div>
+
+<section class="card form-card" id="cid-inspect">
+  <header class="card-head"><h3>Cari CID &amp; telusuri ciphertext</h3><span class="muted small">Data dibaca ulang dari backend melalui REST API</span></header>
+  <form id="cid-inspect-form" novalidate>
+    <label class="field"><span class="field-label">Root CID</span><input type="text" name="root_cid" placeholder="bagu…" spellcheck="false" autocomplete="off" required></label>
+    <div class="actions"><button type="submit" class="btn btn-primary" data-run>Cari CID</button></div>
+  </form>
+  <div data-result hidden>
+    <dl class="kv compact">
+      <div><dt>Root CID</dt><dd><code class="mono cid" data-k="root"></code></dd></div>
+      <div><dt>Backend</dt><dd data-k="backend"></dd></div>
+      <div><dt>Protokol / format</dt><dd data-k="mode"></dd></div>
+      <div><dt>Ukuran ciphertext</dt><dd data-k="size"></dd></div>
+      <div><dt>SHA-256 ciphertext</dt><dd><code class="mono cid" data-k="hash"></code></dd></div>
+      <div><dt>Tag AEAD (hex)</dt><dd><code class="mono cid" data-k="tag"></code></dd></div>
+      <div><dt>Cuplikan ciphertext (hex, maks. 64 B)</dt><dd><code class="mono cid" data-k="preview"></code></dd></div>
+    </dl>
+    <p class="muted small">CID memverifikasi blok yang diambil. Tag AEAD baru dinyatakan valid setelah tindakan “Ambil &amp; dekripsi” dengan kunci dan nonce yang benar.</p>
+  </div>
+  <div class="callout callout-err" data-error hidden></div>
+</section>
 
 <section class="card form-card wasm-card" id="wasm-verify-console">
   <header class="card-head">

@@ -6,7 +6,12 @@
 
 use std::process::Child;
 use std::sync::{Arc, Mutex};
-use std::{fs, path::Path, thread, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
 pub use todo_ipfs::ManagedKubo;
 
@@ -134,6 +139,128 @@ impl Rukubo {
             repository: self.kubo.repo().display().to_string(),
         }
     }
+}
+
+/// Five isolated Kubo daemons for local private-P2P integration tests.
+///
+/// RPC uses `127.0.0.1:5001` through `:5005`; gateways use `8080` through
+/// `8084`; libp2p uses loopback TCP `4001` through `4005`.  They share one private
+/// `swarm.key`, therefore they cannot accidentally join the public IPFS network.
+#[derive(Clone)]
+pub struct DevSwarm {
+    nodes: Vec<Rukubo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevNodeStatus {
+    pub api_port: u16,
+    pub gateway_port: u16,
+    pub swarm_port: u16,
+    pub status: RukuboStatus,
+}
+
+impl DevSwarm {
+    pub const FIRST_API_PORT: u16 = 5001;
+    pub const NODE_COUNT: u16 = 5;
+
+    /// The repository root is `TODO_RUKUBO_DEV_SWARM_DIR`, or a sibling named
+    /// `rukubo-dev-swarm` beside the production RuKubo repository. It is deliberately
+    /// separate from the application's real private node.
+    pub fn from_env() -> Result<Self, todo_ipfs::IpfsError> {
+        let (base_repo, binary) = if std::env::var_os("TODO_KUBO_REPO").is_some() {
+            let managed = ManagedKubo::from_env()?;
+            (
+                managed.repo().to_path_buf(),
+                std::env::var("TODO_KUBO_BIN").unwrap_or_else(|_| "/usr/local/bin/ipfs".into()),
+            )
+        } else {
+            let config_dir = std::env::var_os("TODO_CONFIG_TOML_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| "config".into());
+            let (repo, binary) = kubo_from_toml(&config_dir.join("ipfs.toml"))?;
+            (PathBuf::from(repo), binary)
+        };
+        let root = std::env::var_os("TODO_RUKUBO_DEV_SWARM_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                base_repo
+                    .parent()
+                    .unwrap_or(base_repo.as_path())
+                    .join("rukubo-dev-swarm")
+            });
+        let mut nodes = Vec::with_capacity(Self::NODE_COUNT as usize);
+        for offset in 0..Self::NODE_COUNT {
+            let api_port = Self::FIRST_API_PORT + offset;
+            let kubo = ManagedKubo::with_loopback_ports(
+                &binary,
+                root.join(format!("node-{api_port}")),
+                api_port,
+                8080 + offset,
+                4001 + offset,
+            )?;
+            nodes.push(Rukubo::new(kubo));
+        }
+        Ok(Self { nodes })
+    }
+
+    /// Initialize nodes, install the first node's swarm key into the other four repos,
+    /// start them, then make node 5001 establish a direct loopback connection to each
+    /// peer. Repeated calls are safe.
+    pub fn start(&self) -> Result<Vec<DevNodeStatus>, todo_ipfs::IpfsError> {
+        let first = self.nodes.first().ok_or_else(|| {
+            todo_ipfs::IpfsError::Internal("development swarm has no nodes".into())
+        })?;
+        first.start()?;
+        wait_until_running(&first.kubo)?;
+
+        for node in self.nodes.iter().skip(1) {
+            // The repository must exist before its generated key can be replaced. It
+            // is not running yet, so no connection can use the transient key.
+            node.kubo.initialize_private()?;
+            node.kubo.sync_swarm_key_from(&first.kubo)?;
+            node.start()?;
+            wait_until_running(&node.kubo)?;
+            first.kubo.connect_to(&node.kubo)?;
+        }
+        self.status()
+    }
+
+    pub fn stop(&self) -> Result<Vec<DevNodeStatus>, todo_ipfs::IpfsError> {
+        for node in self.nodes.iter().rev() {
+            node.stop()?;
+        }
+        self.status()
+    }
+
+    pub fn status(&self) -> Result<Vec<DevNodeStatus>, todo_ipfs::IpfsError> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .map(|(offset, node)| {
+                let offset = u16::try_from(offset).map_err(|_| {
+                    todo_ipfs::IpfsError::Internal("development swarm node index overflow".into())
+                })?;
+                Ok(DevNodeStatus {
+                    api_port: Self::FIRST_API_PORT + offset,
+                    gateway_port: 8080 + offset,
+                    swarm_port: 4001 + offset,
+                    status: node.status()?,
+                })
+            })
+            .collect()
+    }
+}
+
+fn wait_until_running(kubo: &ManagedKubo) -> Result<(), todo_ipfs::IpfsError> {
+    for _ in 0..50 {
+        if kubo.is_running() {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err(todo_ipfs::IpfsError::Transport(
+        "managed Kubo did not become ready within 5 seconds".into(),
+    ))
 }
 
 fn kubo_from_toml(path: &Path) -> Result<(String, String), todo_ipfs::IpfsError> {

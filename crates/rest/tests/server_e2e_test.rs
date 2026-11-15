@@ -1,3 +1,4 @@
+use sha2::{Digest, Sha256};
 use std::time::Duration;
 use todo_rest::server::RestApiServer;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -116,6 +117,33 @@ async fn rest_server_http_endpoints_e2e() {
     assert!(root.starts_with("baguqeera"), "{root}");
     assert!(root.parse::<todo_ipfs::Cid>().is_ok());
 
+    let inspect_body = serde_json::json!({ "root_cid": root }).to_string();
+    let res = request("POST", "/api/v1/ipfs/inspect", &inspect_body).await;
+    assert!(res.contains("HTTP/1.1 200 OK"), "{res}");
+    let evidence = json_body(&res);
+    assert_eq!(evidence["root_cid"], root);
+    assert_eq!(evidence["crypto_mode"], "aes-gcm-siv");
+    assert_eq!(evidence["authenticated"], true);
+    assert_eq!(evidence["authentication_verified"], false);
+    let process = request(
+        "POST",
+        "/api/v1/pipeline/process",
+        r#"{"data_utf8":"Decentralized IPFS pinning test record","key_hex":"0102030405060708090a0b0c0d0e0f10","nonce_hex":"0102030405060708090a0b0c"}"#,
+    ).await;
+    let sealed = &json_body(&process)["sealed"];
+    let ciphertext: Vec<u8> = serde_json::from_value(sealed["ciphertext"].clone()).unwrap();
+    assert_eq!(evidence["ciphertext_size_bytes"], ciphertext.len());
+    assert_eq!(
+        evidence["ciphertext_preview_hex"],
+        hex_encode(&ciphertext[..ciphertext.len().min(64)])
+    );
+    assert_eq!(
+        evidence["ciphertext_sha256"],
+        hex_encode(&Sha256::digest(&ciphertext))
+    );
+    let tag: Vec<u8> = serde_json::from_value(sealed["tag"].clone()).unwrap();
+    assert_eq!(evidence["tag_hex"], hex_encode(&tag));
+
     let fetch = |root: &str, key: &str| {
         serde_json::json!({
             "root_cid": root,
@@ -125,6 +153,34 @@ async fn rest_server_http_endpoints_e2e() {
         .to_string()
     };
     let key = "0102030405060708090a0b0c0d0e0f10";
+    let catalog = json_body(&request("GET", "/api/v1/crypto-modes", "").await);
+    for entry in catalog.as_array().unwrap() {
+        let mode = entry["crypto_mode"].as_str().unwrap();
+        let publish = serde_json::json!({
+            "stream_id": "all-modes-example", "data_utf8": "Selectable encryption mode",
+            "key_hex": key, "nonce_hex": "0102030405060708090a0b0c", "crypto_mode": mode,
+        })
+        .to_string();
+        let res = request("POST", "/api/v1/ipfs/publish", &publish).await;
+        assert!(res.contains("HTTP/1.1 200 OK"), "{mode}: {res}");
+        let mode_root = json_body(&res)["root_cid"].as_str().unwrap().to_string();
+        let inspect = serde_json::json!({ "root_cid": mode_root }).to_string();
+        let res = request("POST", "/api/v1/ipfs/inspect", &inspect).await;
+        assert_eq!(json_body(&res)["crypto_mode"], mode);
+        assert_eq!(json_body(&res)["authenticated"], entry["authenticated"]);
+        let recover = serde_json::json!({
+            "root_cid": mode_root, "key_hex": key,
+            "nonce_hex": "0102030405060708090a0b0c", "crypto_mode": mode,
+        })
+        .to_string();
+        let res = request("POST", "/api/v1/ipfs/fetch", &recover).await;
+        assert_eq!(
+            json_body(&res)["recovered_utf8"],
+            "Selectable encryption mode"
+        );
+        assert_eq!(json_body(&res)["authenticated"], entry["authenticated"]);
+    }
+
     let res = request("POST", "/api/v1/ipfs/fetch", &fetch(&root, key)).await;
     assert!(res.contains("HTTP/1.1 200 OK"), "{res}");
     assert_eq!(
@@ -156,4 +212,8 @@ async fn rest_server_http_endpoints_e2e() {
 
     let res = request("GET", "/api/v1/nope", "").await;
     assert!(res.contains("HTTP/1.1 404 Not Found"));
+}
+
+fn hex_encode(data: &[u8]) -> String {
+    data.iter().map(|b| format!("{b:02x}")).collect()
 }

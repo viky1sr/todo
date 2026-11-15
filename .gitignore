@@ -3,3 +3,5 @@
 .env
 *.env
 /secrets/
+/tesis-mkom-ueu
+/.idea
