@@ -108,7 +108,9 @@ fn bench_pipeline_stream(c: &mut Criterion) {
                 .expect("valid segmentation");
 
             let sealed = par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
-            let opened = par_pipe.decrypt_and_decompress(&sealed, &KEY, &NONCE).unwrap();
+            let opened = par_pipe
+                .decrypt_and_decompress(&sealed, &KEY, &NONCE)
+                .unwrap();
             assert_eq!(opened, data);
 
             open_group.bench_with_input(BenchmarkId::new("sequential", size), &sealed, |b, s| {
@@ -118,13 +120,21 @@ fn bench_pipeline_stream(c: &mut Criterion) {
                         .unwrap()
                 });
             });
-            open_group.bench_with_input(BenchmarkId::new("parallel-rayon", size), &sealed, |b, s| {
-                b.iter(|| {
-                    par_pipe
-                        .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
-                        .unwrap()
-                });
-            });
+            open_group.bench_with_input(
+                BenchmarkId::new("parallel-rayon", size),
+                &sealed,
+                |b, s| {
+                    b.iter(|| {
+                        par_pipe
+                            .decrypt_and_decompress(
+                                black_box(s),
+                                black_box(&KEY),
+                                black_box(&NONCE),
+                            )
+                            .unwrap()
+                    });
+                },
+            );
         }
         open_group.finish();
     }

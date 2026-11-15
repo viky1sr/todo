@@ -62,8 +62,12 @@ fn bench_pipeline_open(c: &mut Criterion) {
         let sealed_par = par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
 
         // Pre-flight assertion
-        let o1 = seq_pipe.decrypt_and_decompress(&sealed_seq, &KEY, &NONCE).unwrap();
-        let o2 = par_pipe.decrypt_and_decompress(&sealed_par, &KEY, &NONCE).unwrap();
+        let o1 = seq_pipe
+            .decrypt_and_decompress(&sealed_seq, &KEY, &NONCE)
+            .unwrap();
+        let o2 = par_pipe
+            .decrypt_and_decompress(&sealed_par, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o1, data);
         assert_eq!(o2, data);
 
@@ -74,13 +78,17 @@ fn bench_pipeline_open(c: &mut Criterion) {
                     .unwrap()
             });
         });
-        group_sf_aes.bench_with_input(BenchmarkId::new("parallel-64k", size), &sealed_par, |b, s| {
-            b.iter(|| {
-                par_pipe
-                    .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
-                    .unwrap()
-            });
-        });
+        group_sf_aes.bench_with_input(
+            BenchmarkId::new("parallel-64k", size),
+            &sealed_par,
+            |b, s| {
+                b.iter(|| {
+                    par_pipe
+                        .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+                        .unwrap()
+                });
+            },
+        );
     }
     group_sf_aes.finish();
 
@@ -97,12 +105,20 @@ fn bench_pipeline_open(c: &mut Criterion) {
             let opened = pipe.decrypt_and_decompress(&sealed, &KEY, &NONCE).unwrap();
             assert_eq!(opened, data, "{mode}: roundtrip mismatch");
 
-            group_sf_ciphers.bench_with_input(BenchmarkId::new(mode.label(), size), &sealed, |b, s| {
-                b.iter(|| {
-                    pipe.decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+            group_sf_ciphers.bench_with_input(
+                BenchmarkId::new(mode.label(), size),
+                &sealed,
+                |b, s| {
+                    b.iter(|| {
+                        pipe.decrypt_and_decompress(
+                            black_box(s),
+                            black_box(&KEY),
+                            black_box(&NONCE),
+                        )
                         .unwrap()
-                });
-            });
+                    });
+                },
+            );
         }
     }
     group_sf_ciphers.finish();
@@ -138,8 +154,12 @@ fn bench_pipeline_open(c: &mut Criterion) {
         let sealed_seq = seq_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
         let sealed_par = par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
 
-        let o1 = seq_pipe.decrypt_and_decompress(&sealed_seq, &KEY, &NONCE).unwrap();
-        let o2 = par_pipe.decrypt_and_decompress(&sealed_par, &KEY, &NONCE).unwrap();
+        let o1 = seq_pipe
+            .decrypt_and_decompress(&sealed_seq, &KEY, &NONCE)
+            .unwrap();
+        let o2 = par_pipe
+            .decrypt_and_decompress(&sealed_par, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o1, data);
         assert_eq!(o2, data);
 
@@ -150,13 +170,17 @@ fn bench_pipeline_open(c: &mut Criterion) {
                     .unwrap()
             });
         });
-        group_if_aes.bench_with_input(BenchmarkId::new("parallel-64k", size), &sealed_par, |b, s| {
-            b.iter(|| {
-                par_pipe
-                    .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
-                    .unwrap()
-            });
-        });
+        group_if_aes.bench_with_input(
+            BenchmarkId::new("parallel-64k", size),
+            &sealed_par,
+            |b, s| {
+                b.iter(|| {
+                    par_pipe
+                        .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+                        .unwrap()
+                });
+            },
+        );
     }
     group_if_aes.finish();
 
@@ -180,12 +204,20 @@ fn bench_pipeline_open(c: &mut Criterion) {
             let opened = pipe.decrypt_and_decompress(&sealed, &KEY, &NONCE).unwrap();
             assert_eq!(opened, data, "{mode}: roundtrip mismatch");
 
-            group_if_ciphers.bench_with_input(BenchmarkId::new(mode.label(), size), &sealed, |b, s| {
-                b.iter(|| {
-                    pipe.decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+            group_if_ciphers.bench_with_input(
+                BenchmarkId::new(mode.label(), size),
+                &sealed,
+                |b, s| {
+                    b.iter(|| {
+                        pipe.decrypt_and_decompress(
+                            black_box(s),
+                            black_box(&KEY),
+                            black_box(&NONCE),
+                        )
                         .unwrap()
-                });
-            });
+                    });
+                },
+            );
         }
     }
     group_if_ciphers.finish();

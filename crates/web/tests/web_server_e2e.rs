@@ -549,7 +549,8 @@ async fn test_benchmark_page_csp_compliance() {
     assert!(!page.body.contains(" style=\""), "no inline style allowed");
     assert!(page.body.contains("Benchmark Analitik Bab 3"));
     assert!(page.body.contains("id=\"bench-form\""));
-    assert!(page.body.contains("id=\"bench-export-jsonl\""));
+    assert!(page.body.contains("id=\"bench-export-csv\""));
+    assert!(!page.body.contains("id=\"bench-export-jsonl\""));
 }
 
 #[tokio::test]

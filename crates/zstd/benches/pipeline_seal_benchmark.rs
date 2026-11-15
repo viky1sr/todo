@@ -96,12 +96,16 @@ fn bench_pipeline_seal(c: &mut Criterion) {
             let opened = pipe.decrypt_and_decompress(&sealed, &KEY, &NONCE).unwrap();
             assert_eq!(opened, data, "{mode}: roundtrip mismatch");
 
-            group_sf_ciphers.bench_with_input(BenchmarkId::new(mode.label(), size), &data, |b, d| {
-                b.iter(|| {
-                    pipe.compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
-                        .unwrap()
-                });
-            });
+            group_sf_ciphers.bench_with_input(
+                BenchmarkId::new(mode.label(), size),
+                &data,
+                |b, d| {
+                    b.iter(|| {
+                        pipe.compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
+                            .unwrap()
+                    });
+                },
+            );
         }
     }
     group_sf_ciphers.finish();
@@ -178,12 +182,16 @@ fn bench_pipeline_seal(c: &mut Criterion) {
             let opened = pipe.decrypt_and_decompress(&sealed, &KEY, &NONCE).unwrap();
             assert_eq!(opened, data, "{mode}: roundtrip mismatch");
 
-            group_if_ciphers.bench_with_input(BenchmarkId::new(mode.label(), size), &data, |b, d| {
-                b.iter(|| {
-                    pipe.compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
-                        .unwrap()
-                });
-            });
+            group_if_ciphers.bench_with_input(
+                BenchmarkId::new(mode.label(), size),
+                &data,
+                |b, d| {
+                    b.iter(|| {
+                        pipe.compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
+                            .unwrap()
+                    });
+                },
+            );
         }
     }
     group_if_ciphers.finish();

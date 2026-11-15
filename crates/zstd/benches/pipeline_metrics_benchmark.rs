@@ -15,9 +15,7 @@
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 use todo_crypto::{CryptoMode, DEFAULT_POLYVAL_SEGMENT_SIZE, EnvironmentInfo};
-use todo_zstd::{
-    DEFAULT_COMPRESSION_LEVEL, SegmentationStrategy, StreamCryptoPipeline,
-};
+use todo_zstd::{DEFAULT_COMPRESSION_LEVEL, SegmentationStrategy, StreamCryptoPipeline};
 
 const KIB: usize = 1024;
 const MIB: usize = 1024 * KIB;
@@ -53,19 +51,33 @@ fn stream_modes() -> impl Iterator<Item = CryptoMode> {
 
 /// Print comprehensive analytical metrics table for size, ratios, and tag overhead.
 fn report_size_and_ratio_metrics() {
-    eprintln!("\n=========================================================================================");
-    eprintln!("                  PIPELINE RESOURCE, SIZE & COMPRESSION RATIO METRICS                    ");
-    eprintln!("=========================================================================================");
+    eprintln!(
+        "\n========================================================================================="
+    );
+    eprintln!(
+        "                  PIPELINE RESOURCE, SIZE & COMPRESSION RATIO METRICS                    "
+    );
+    eprintln!(
+        "========================================================================================="
+    );
     eprintln!(
         "{:<12} | {:<30} | {:<12} | {:<12} | {:<12} | {:<8} | {:<8}",
-        "Payload Size", "Pipeline / Crypto Mode", "Compressed", "Ciphertext", "Tag Bytes", "Ratio", "Space Saved"
+        "Payload Size",
+        "Pipeline / Crypto Mode",
+        "Compressed",
+        "Ciphertext",
+        "Tag Bytes",
+        "Ratio",
+        "Space Saved"
     );
-    eprintln!("-----------------------------------------------------------------------------------------");
+    eprintln!(
+        "-----------------------------------------------------------------------------------------"
+    );
 
     for &size in &PAYLOAD_SIZES {
         let data = payload(size);
-        let compressed = zstd::bulk::compress(&data, DEFAULT_COMPRESSION_LEVEL)
-            .expect("compression failed");
+        let compressed =
+            zstd::bulk::compress(&data, DEFAULT_COMPRESSION_LEVEL).expect("compression failed");
         let compressed_len = compressed.len();
         let ratio = compressed_len as f64 / size as f64;
         let space_saved = (1.0 - ratio) * 100.0;
@@ -117,7 +129,9 @@ fn report_size_and_ratio_metrics() {
                 (1.0 - sealed.ciphertext.len() as f64 / size as f64) * 100.0
             );
         }
-        eprintln!("-----------------------------------------------------------------------------------------");
+        eprintln!(
+            "-----------------------------------------------------------------------------------------"
+        );
     }
     eprintln!();
 }
@@ -146,31 +160,35 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
             .with_crypto_mode(CryptoMode::AesGcmSiv)
             .with_segmentation(SegmentationStrategy::Sequential)
             .expect("valid pipeline");
-        let s_seq = aes_seq_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
-        let o_seq = aes_seq_pipe.decrypt_and_decompress(&s_seq, &KEY, &NONCE).unwrap();
+        let s_seq = aes_seq_pipe
+            .compress_and_encrypt(&data, &KEY, &NONCE)
+            .unwrap();
+        let o_seq = aes_seq_pipe
+            .decrypt_and_decompress(&s_seq, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o_seq, data);
 
-        seal_group.bench_with_input(
-            BenchmarkId::new("aes_gcm_siv/seq", size),
-            &data,
-            |b, d| {
-                b.iter(|| {
-                    aes_seq_pipe
-                        .compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
-                        .unwrap()
-                });
-            },
-        );
+        seal_group.bench_with_input(BenchmarkId::new("aes_gcm_siv/seq", size), &data, |b, d| {
+            b.iter(|| {
+                aes_seq_pipe
+                    .compress_and_encrypt(black_box(d), black_box(&KEY), black_box(&NONCE))
+                    .unwrap()
+            });
+        });
 
         // AES-GCM-SIV: Segment-parallel 64k POLYVAL
         let aes_par_pipe = StreamCryptoPipeline::single_frame(DEFAULT_COMPRESSION_LEVEL)
             .with_crypto_mode(CryptoMode::AesGcmSiv)
             .with_segmentation(SegmentationStrategy::Fixed(DEFAULT_POLYVAL_SEGMENT_SIZE))
             .expect("valid pipeline");
-        let s_par = aes_par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
+        let s_par = aes_par_pipe
+            .compress_and_encrypt(&data, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(s_seq.ciphertext, s_par.ciphertext);
         assert_eq!(s_seq.tag, s_par.tag);
-        let o_par = aes_par_pipe.decrypt_and_decompress(&s_par, &KEY, &NONCE).unwrap();
+        let o_par = aes_par_pipe
+            .decrypt_and_decompress(&s_par, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o_par, data);
 
         seal_group.bench_with_input(
@@ -225,29 +243,33 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
             .with_crypto_mode(CryptoMode::AesGcmSiv)
             .with_segmentation(SegmentationStrategy::Sequential)
             .expect("valid pipeline");
-        let s_seq = aes_seq_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
-        let o_seq = aes_seq_pipe.decrypt_and_decompress(&s_seq, &KEY, &NONCE).unwrap();
+        let s_seq = aes_seq_pipe
+            .compress_and_encrypt(&data, &KEY, &NONCE)
+            .unwrap();
+        let o_seq = aes_seq_pipe
+            .decrypt_and_decompress(&s_seq, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o_seq, data);
 
-        open_group.bench_with_input(
-            BenchmarkId::new("aes_gcm_siv/seq", size),
-            &s_seq,
-            |b, s| {
-                b.iter(|| {
-                    aes_seq_pipe
-                        .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
-                        .unwrap()
-                });
-            },
-        );
+        open_group.bench_with_input(BenchmarkId::new("aes_gcm_siv/seq", size), &s_seq, |b, s| {
+            b.iter(|| {
+                aes_seq_pipe
+                    .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+                    .unwrap()
+            });
+        });
 
         // AES-GCM-SIV: Segment-parallel 64k POLYVAL
         let aes_par_pipe = StreamCryptoPipeline::single_frame(DEFAULT_COMPRESSION_LEVEL)
             .with_crypto_mode(CryptoMode::AesGcmSiv)
             .with_segmentation(SegmentationStrategy::Fixed(DEFAULT_POLYVAL_SEGMENT_SIZE))
             .expect("valid pipeline");
-        let s_par = aes_par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
-        let o_par = aes_par_pipe.decrypt_and_decompress(&s_par, &KEY, &NONCE).unwrap();
+        let s_par = aes_par_pipe
+            .compress_and_encrypt(&data, &KEY, &NONCE)
+            .unwrap();
+        let o_par = aes_par_pipe
+            .decrypt_and_decompress(&s_par, &KEY, &NONCE)
+            .unwrap();
         assert_eq!(o_par, data);
 
         open_group.bench_with_input(
@@ -315,7 +337,9 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
             assert_eq!(seq_sealed.ciphertext, par_sealed.ciphertext);
             assert_eq!(seq_sealed.tag, par_sealed.tag);
 
-            let opened = seq_pipe.decrypt_and_decompress(&seq_sealed, &KEY, &NONCE).unwrap();
+            let opened = seq_pipe
+                .decrypt_and_decompress(&seq_sealed, &KEY, &NONCE)
+                .unwrap();
             assert_eq!(opened, data);
 
             stream_seal_group.bench_with_input(
@@ -380,8 +404,12 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
             let seq_sealed = seq_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
             let par_sealed = par_pipe.compress_and_encrypt(&data, &KEY, &NONCE).unwrap();
 
-            let o1 = seq_pipe.decrypt_and_decompress(&seq_sealed, &KEY, &NONCE).unwrap();
-            let o2 = par_pipe.decrypt_and_decompress(&par_sealed, &KEY, &NONCE).unwrap();
+            let o1 = seq_pipe
+                .decrypt_and_decompress(&seq_sealed, &KEY, &NONCE)
+                .unwrap();
+            let o2 = par_pipe
+                .decrypt_and_decompress(&par_sealed, &KEY, &NONCE)
+                .unwrap();
             assert_eq!(o1, data);
             assert_eq!(o2, data);
 
@@ -391,7 +419,11 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
                 |b, s| {
                     b.iter(|| {
                         seq_pipe
-                            .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+                            .decrypt_and_decompress(
+                                black_box(s),
+                                black_box(&KEY),
+                                black_box(&NONCE),
+                            )
                             .unwrap()
                     });
                 },
@@ -403,7 +435,11 @@ fn bench_pipeline_metrics(c: &mut Criterion) {
                 |b, s| {
                     b.iter(|| {
                         par_pipe
-                            .decrypt_and_decompress(black_box(s), black_box(&KEY), black_box(&NONCE))
+                            .decrypt_and_decompress(
+                                black_box(s),
+                                black_box(&KEY),
+                                black_box(&NONCE),
+                            )
                             .unwrap()
                     });
                 },
