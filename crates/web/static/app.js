@@ -1094,7 +1094,12 @@
           id.removeAttribute("aria-invalid");
           const keys = readKeyNonce(pub);
           const input = await collectInput(pub);
-          const r = await api("/api/v1/ipfs/publish", { stream_id: id.value, ...input.data, ...keys, crypto_mode: modeSelect.value });
+          const chunkSize = pub.elements.stream_chunk_size.value;
+          if (chunkSize && modeSelect.value === "aes-gcm-siv") throw new Error("STREAM chunk tidak berlaku untuk AES-GCM-SIV.");
+          const r = await api("/api/v1/ipfs/publish", {
+            stream_id: id.value, ...input.data, ...keys, crypto_mode: modeSelect.value,
+            ...(chunkSize ? { stream_chunk_size: Number(chunkSize) } : {}),
+          });
           lastPublished = { root: r.root_cid, mode: modeSelect.value, ...keys };
           inspectForm.elements.root_cid.value = r.root_cid;
           await inspect(r.root_cid);

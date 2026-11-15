@@ -77,6 +77,11 @@
       <select name="crypto_mode" data-crypto-modes required><option value="aes-gcm-siv">AES-GCM-SIV</option></select>
       <span class="field-help muted small">Pilihan dimuat dari <code>GET /api/v1/crypto-modes</code>. XChaCha20 murni tidak memiliki tag atau deteksi manipulasi.</span>
     </label>
+    <label class="field">
+      <span class="field-label">Format enkripsi</span>
+      <select name="stream_chunk_size"><option value="">Satu pesan</option><option value="65536">STREAM chunk 64 KiB (non-AES)</option></select>
+      <span class="field-help muted small">STREAM membagi pesan AEAD, bukan frame Zstd atau segmen POLYVAL.</span>
+    </label>
     <div class="actions">
       <button type="submit" class="btn btn-primary" data-run><span class="spinner" aria-hidden="true"></span>Publikasikan</button>
     </div>
